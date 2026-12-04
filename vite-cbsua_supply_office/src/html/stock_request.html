@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Stock Requests — CBSUA Supply IMS</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
-  <script type="module" src="../Javascript/form-validation.js"></script>
-  <script type="module" src="../Javascript/stock-requests.js"></script>
+  <script type="module" src="../Javascript/form-validation.ts"></script>
+  <script type="module" src="../Javascript/stock-requests.ts"></script>
 
 </head>
 <body class="font-sans bg-gray-50 min-h-screen">
@@ -144,19 +144,6 @@
       </div>
 
       <!-- Requests Table -->
-      <section id="adminRequestCards" class="mb-6 hidden" aria-label="Request approval cards">
-        <div class="stat-card">
-          <div class="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between mb-4">
-            <div>
-              <h3 class="text-lg font-semibold">Request review</h3>
-              <p class="text-sm text-cbsua-muted">Review each request before approving or rejecting it.</p>
-            </div>
-            <p id="adminRequestCardSummary" class="text-sm text-cbsua-muted"></p>
-          </div>
-          <div id="adminRequestCardList" class="flex flex-col gap-4"></div>
-        </div>
-      </section>
-
       <div id="requestTableCard" class="stat-card mb-6">
         <p class="text-sm text-cbsua-muted mb-4">Request register — One item per request</p>
         <div class="overflow-x-auto">
@@ -171,7 +158,7 @@
                 <th class="pb-3 font-medium">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="requestTableBody">
               <tr class="border-b border-cbsua-border/50 hover:bg-gray-50 dark:hover:bg-gray-700">
                 <td class="py-3">
                   <p class="font-medium">REQ-2026-10-044</p>
@@ -268,8 +255,11 @@
       </div>
     </section>
     <form id="requestForm" class="space-y-5" hidden>
-        <input id="requestId" name="requestId" type="hidden" value="" readonly />
-        <input id="requestDate" name="requestDate" type="hidden" value="" />
+      <div>
+        <label class="block font-medium mb-2" for="requestId">Request ID</label>
+        <input id="requestId" name="requestId" type="text" class="w-full rounded-lg border border-cbsua-border bg-gray-50 px-4 py-2.5" readonly />
+      </div>
+      <input id="requestDate" name="requestDate" type="hidden" value="" />
       <input id="requestSupplyClassification" name="supplyClassification" type="hidden" />
       <input id="requestFormDocumentType" name="documentType" type="hidden" />
       <div class="flex items-center justify-between gap-3 rounded-lg bg-cbsua-pale p-3" role="status" aria-live="polite">

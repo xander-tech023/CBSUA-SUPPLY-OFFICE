@@ -1,77 +1,25 @@
-(() => {
-  interface CurrentUser {
-    id: number | string;
-    name: string;
-    username: string;
-    role: string;
-    office?: string;
-    officeId?: string;
-    employeeId?: string;
-  }
-
-  interface RequestRecord {
-    id: string;
-    date?: string;
-    createdAt?: string;
-    office?: string;
-    requesterId?: number | string | null;
-    employeeId?: string;
-    item?: string;
-    itemId?: string;
-    quantity?: number | string;
-    status?: string;
-    documentType?: string;
-    supplyClassification?: string;
-    remarks?: string;
-    reviewedAt?: string;
-  }
-
-  interface InventoryItem {
-    id: string;
-    name: string;
-    category?: string;
-    quantity: number;
-    minimum: number;
-    unit: string;
-  }
-
-  interface UserNotification {
-    key: string;
-    requestId: string;
-    title: string;
-    details: string;
-    remarks: string;
-  }
-
-  interface EndUserDashboardIMS {
-    pageFeatures: Array<() => void>;
-    currentUser?: CurrentUser;
-    getLocalRecords(resource: 'requests'): RequestRecord[];
-    getLocalRecords(resource: 'items'): InventoryItem[];
-    accounts: { getOfficeId(office: unknown): string };
-    cancelRequest(requestId: string): Promise<boolean>;
-    showToast(message: string): void;
-    initializeRecords(): Promise<unknown>;
-  }
-
-  const browser = window as Window & { IMS?: EndUserDashboardIMS };
-  const ims = browser.IMS!;
-  ims.pageFeatures.push(() => {
+window.IMS.pageFeatures.push(() => {
   const availableItemList = document.getElementById('availableItemList');
-  const requestList = document.getElementById('myRequestList') as HTMLTableSectionElement | null;
-  const itemSelect = document.getElementById('requestItem') as HTMLSelectElement | null;
-  const quantityInput = document.getElementById('requestQuantity') as HTMLInputElement | null;
-  const requestForm = document.getElementById('requestForm') as HTMLFormElement | null;
+  const officeItemAllocationList = document.getElementById('officeItemAllocationList');
+  const requestList = document.getElementById('myRequestList');
+  const itemSelect = document.getElementById('requestItem');
+  const quantityInput = document.getElementById('requestQuantity');
+  const requestForm = document.getElementById('requestForm');
   const notificationToggle = document.getElementById('userNotificationToggle');
   const notificationPanel = document.getElementById('userNotificationPanel');
   const notificationBadge = document.getElementById('userNotificationBadge');
   const notificationSummary = document.getElementById('userNotificationSummary');
   const notificationList = document.getElementById('userNotificationList');
-  const markNotificationsRead = document.getElementById('markNotificationsRead') as HTMLButtonElement | null;
-  let currentRequests: RequestRecord[] = [];
-  let currentNotifications: UserNotification[] = [];
+  const markNotificationsRead = document.getElementById('markNotificationsRead');
+  const requestClassifications = {
+    consumable: { label: 'Consumable', itemClassification: 'consumable' },
+    'semi-expendable': { label: 'Semi-expendable', itemClassification: 'semi-expendable' },
+    'fixed-asset': { label: 'Fixed Asset', itemClassification: 'fixed asset' }
+  };
+  let currentRequests = [];
+  let currentNotifications = [];
 
-  function makeRequestRow(request: RequestRecord): HTMLTableRowElement {
+  function makeRequestRow(request) {
     const row = document.createElement('tr');
     row.className = 'border-b border-cbsua-border/50';
     row.dataset.requestId = request.id;
@@ -97,7 +45,17 @@
     const formSummary = request.documentType
       ? `${request.supplyClassification || 'Classification not set'} · ${request.documentType}`
       : 'Existing request';
-    itemQuantity.textContent = [request.quantity || 'Quantity not recorded', formSummary].join(' · ');
+    const references = request.classificationDetails || {};
+    const referenceSummary = [
+      references.fundCluster && `FC: ${references.fundCluster}`,
+      references.purchaseOrderNumber && `PO: ${references.purchaseOrderNumber}`,
+      references.iarNumber && `IAR: ${references.iarNumber}`
+    ].filter(Boolean).join(' · ');
+    itemQuantity.textContent = [
+      request.quantity || 'Quantity not recorded',
+      formSummary,
+      referenceSummary
+    ].filter(Boolean).join(' · ');
     itemCell.append(itemName, itemQuantity);
 
     const statusCell = document.createElement('td');
@@ -118,12 +76,20 @@
     const actionCell = document.createElement('td');
     actionCell.className = 'py-3';
     if (status === 'Pending') {
+      const actions = document.createElement('div');
+      actions.className = 'flex flex-wrap gap-2';
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className = 'rounded-lg border border-cbsua-border px-3 py-1.5 text-xs font-medium text-cbsua-primary hover:bg-gray-50';
+      editButton.dataset.editRequest = request.id;
+      editButton.textContent = 'Edit request';
       const cancelButton = document.createElement('button');
       cancelButton.type = 'button';
       cancelButton.className = 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50';
       cancelButton.dataset.cancelRequest = request.id;
       cancelButton.textContent = 'Cancel request';
-      actionCell.append(cancelButton);
+      actions.append(editButton, cancelButton);
+      actionCell.append(actions);
     } else {
       actionCell.textContent = '—';
       actionCell.classList.add('text-cbsua-muted');
@@ -136,43 +102,43 @@
     return row;
   }
 
-  function getNotificationReadKey(user: CurrentUser): string {
+  function getNotificationReadKey(user) {
     return `cbsuaSupplyUserNotificationReads:${user.id}`;
   }
 
-  function readNotificationKeys(user: CurrentUser): Set<string> {
+  function readNotificationKeys(user) {
     try {
-      const savedKeys: unknown = JSON.parse(localStorage.getItem(getNotificationReadKey(user)) || '[]');
-      if (Array.isArray(savedKeys)) return new Set(savedKeys as string[]);
+      const savedKeys = JSON.parse(localStorage.getItem(getNotificationReadKey(user)) || '[]');
+      if (Array.isArray(savedKeys)) return new Set(savedKeys);
       console.error('Saved notification read state has an invalid format.');
-    } catch (error: unknown) {
+    } catch (error) {
       console.error('Saved notification read state could not be loaded.', error);
     }
     return new Set();
   }
 
-  function saveNotificationKeys(user: CurrentUser, readKeys: Set<string>): void {
+  function saveNotificationKeys(user, readKeys) {
     try {
       localStorage.setItem(getNotificationReadKey(user), JSON.stringify([...readKeys]));
     } catch (error) {
       console.error('Notification read state could not be saved.', error);
-      ims.showToast?.('Notification read state could not be saved in this browser.');
+      window.IMS.showToast?.('Notification read state could not be saved in this browser.');
     }
   }
 
-  function notificationKey(request: RequestRecord): string {
+  function notificationKey(request) {
     const status = request.status || 'Pending';
     return `${request.id}:${status}:${request.reviewedAt || request.createdAt || ''}`;
   }
 
-  function renderNotifications(requests: RequestRecord[]): void {
+  function renderNotifications(requests) {
     if (!notificationList) return;
-    const user = ims.currentUser;
+    const user = window.IMS.currentUser;
     if (!user) return;
 
     currentNotifications = requests.map(request => {
       const status = request.status || 'Pending';
-      const messages: Record<string, [string, string]> = {
+      const messages = {
         Pending: ['Request pending', 'Your request is waiting for Supply Office review.'],
         Approved: ['Request approved', 'Your request has been approved.'],
         Rejected: ['Request rejected', 'Your request was not approved. Contact the Supply Office if you need more information.'],
@@ -248,27 +214,76 @@
     if (markNotificationsRead) markNotificationsRead.disabled = unreadCount === 0;
   }
 
-  function setNotificationPanelOpen(isOpen: boolean | undefined): void {
+  function setNotificationPanelOpen(isOpen) {
     if (!notificationToggle || !notificationPanel) return;
     notificationPanel.classList.toggle('hidden', !isOpen);
     notificationToggle.setAttribute('aria-expanded', String(isOpen));
   }
 
-  function updateQuantityLimit(items: InventoryItem[]): void {
+  function updateQuantityLimit(items) {
     if (!itemSelect || !quantityInput) return;
     const selectedItem = items.find(item => item.id === itemSelect.value);
     if (!selectedItem) {
       quantityInput.removeAttribute('max');
       return;
     }
-    const availableQuantity = Number(selectedItem.quantity);
+    const editingRequest = window.IMS.getLocalRecords('requests')
+      .find(request => request.id === requestForm?.dataset.editingRequest);
+    const requestAllocation = window.IMS.getQuarterlyRequestLimitRemaining(
+      selectedItem.id,
+      window.IMS.currentUser?.office,
+      editingRequest?.id || '',
+      editingRequest?.createdAt || new Date()
+    );
+    const availableQuantity = Math.min(Number(selectedItem.quantity), requestAllocation);
     quantityInput.max = String(availableQuantity);
-    if (Number(quantityInput.value) > availableQuantity) {
+    if (availableQuantity > 0 && Number(quantityInput.value) > availableQuantity) {
       quantityInput.value = String(availableQuantity);
     }
   }
 
-  function renderAvailableItems(items: InventoryItem[]): void {
+  function renderRequestItemOptions(items) {
+    if (!itemSelect) return;
+    const previousValue = itemSelect.value;
+    const selectedClassification = requestClassifications[requestForm?.dataset.supplyClassification];
+    const editingRequest = window.IMS.getLocalRecords('requests')
+      .find(request => request.id === requestForm?.dataset.editingRequest);
+    const availableItems = items.filter(item => Number(item.quantity) > 0 || item.id === editingRequest?.itemId);
+    const matchingItems = availableItems.filter(item => !selectedClassification
+      || String(item.supplyClassification || '').trim().toLowerCase() === selectedClassification.itemClassification);
+    const selectableItems = matchingItems.filter(item =>
+      Number(window.IMS.getQuarterlyRequestLimitRemaining(
+        item.id,
+        window.IMS.currentUser?.office,
+        editingRequest?.id || '',
+        editingRequest?.createdAt || new Date()
+      )) > 0);
+    itemSelect.replaceChildren();
+    selectableItems.forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = `${item.name} (${item.quantity} ${item.unit} available)`;
+      itemSelect.append(option);
+    });
+    if (selectableItems.length) {
+      itemSelect.value = selectableItems.some(item => item.id === previousValue)
+        ? previousValue
+        : selectableItems[0].id;
+    } else {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = selectedClassification
+        ? `No ${selectedClassification.label} items have an available office allocation`
+        : 'No items have an available office allocation';
+      itemSelect.append(option);
+    }
+    itemSelect.disabled = selectableItems.length === 0;
+    const submitButton = requestForm?.querySelector('button[type="submit"]');
+    if (submitButton) submitButton.disabled = selectableItems.length === 0;
+    updateQuantityLimit(selectableItems);
+  }
+
+  function renderAvailableItems(items) {
     if (!availableItemList) return;
     const availableItems = items.filter(item => Number(item.quantity) > 0);
     availableItemList.replaceChildren();
@@ -294,15 +309,18 @@
 
         const detail = document.createElement('p');
         detail.className = 'text-sm text-cbsua-muted';
-        detail.textContent = `${item.category || 'General supplies'} · ${item.quantity} ${item.unit} available`;
+        const remaining = window.IMS.getQuarterlyRequestLimitRemaining(
+          item.id, window.IMS.currentUser?.office
+        );
+        detail.textContent = `${item.category || 'General supplies'} · ${item.quantity} ${item.unit} available · ${remaining} ${item.unit} requestable this quarter`;
 
         const actionRow = document.createElement('div');
         actionRow.className = 'mt-auto flex items-center justify-between gap-3';
         const stockState = document.createElement('span');
-        stockState.className = item.quantity <= item.minimum
+        stockState.className = window.IMS.isLowStock(item)
           ? 'text-xs font-medium text-amber-700'
           : 'text-xs font-medium text-green-700';
-        stockState.textContent = item.quantity <= item.minimum ? 'Low stock' : 'Available';
+        stockState.textContent = window.IMS.isLowStock(item) ? 'Low stock' : 'Available';
 
         const requestButton = document.createElement('button');
         requestButton.type = 'button';
@@ -310,6 +328,11 @@
         requestButton.dataset.requestItem = item.id;
         requestButton.className = 'rounded-lg bg-cbsua-primary px-3 py-2 text-sm font-medium text-white hover:bg-green-700';
         requestButton.textContent = 'Request item';
+        requestButton.disabled = remaining <= 0;
+        if (requestButton.disabled) {
+          requestButton.classList.add('cursor-not-allowed', 'opacity-50');
+          requestButton.title = 'No request allocation remains for this item this quarter.';
+        }
 
         actionRow.append(stockState, requestButton);
         card.append(heading, detail, actionRow);
@@ -317,59 +340,104 @@
       });
     }
 
-    if (itemSelect) {
-      const previousValue = itemSelect.value;
-      itemSelect.replaceChildren();
-      availableItems.forEach(item => {
-        const option = document.createElement('option');
-        option.value = item.id;
-        option.textContent = `${item.name} (${item.quantity} ${item.unit} available)`;
-        itemSelect.append(option);
-      });
-      if (availableItems.length) {
-        itemSelect.value = availableItems.some(item => item.id === previousValue)
-          ? previousValue
-          : availableItems[0].id;
-      } else {
-        const option = document.createElement('option');
-        option.value = '';
-        option.textContent = 'No items currently available';
-        itemSelect.append(option);
-      }
-      itemSelect.disabled = availableItems.length === 0;
-      const submitButton = requestForm?.querySelector<HTMLButtonElement>('button[type="submit"]');
-      if (submitButton) submitButton.disabled = availableItems.length === 0;
-      updateQuantityLimit(availableItems);
-    }
+    renderRequestItemOptions(items);
   }
 
-  function render(): void {
-    const user = ims.currentUser;
+  function renderOfficeItemAllocations(user) {
+    if (!officeItemAllocationList) return;
+    const currentYear = new Date().getFullYear();
+    const quotas = window.IMS.getLocalRecords('officeQuotas')
+      .filter(quota => String(quota.office || '').trim().toLowerCase()
+        === String(user.office || '').trim().toLowerCase()
+        && Number(quota.year) === currentYear);
+    officeItemAllocationList.replaceChildren();
+    if (!quotas.length) {
+      const emptyState = document.createElement('p');
+      emptyState.className = 'col-span-full rounded-lg border border-dashed border-cbsua-border p-6 text-center text-sm text-cbsua-muted';
+      emptyState.textContent = 'No item allocations are assigned to your office for this year. Contact the Supply Office administrator.';
+      officeItemAllocationList.append(emptyState);
+      return;
+    }
+
+    const currentQuarter = Math.floor(new Date().getMonth() / 3);
+    quotas.forEach(quota => {
+      const card = document.createElement('article');
+      card.className = 'rounded-lg border border-cbsua-border p-4';
+      const heading = document.createElement('div');
+      heading.className = 'flex items-start justify-between gap-3';
+      const itemName = document.createElement('h4');
+      itemName.className = 'font-semibold';
+      itemName.textContent = quota.itemName;
+      const allocationYear = document.createElement('span');
+      allocationYear.className = 'shrink-0 text-xs text-cbsua-muted';
+      allocationYear.textContent = String(quota.year);
+      heading.append(itemName, allocationYear);
+
+      const annualUsage = document.createElement('p');
+      annualUsage.className = 'mt-2 text-sm text-cbsua-muted';
+      annualUsage.textContent = `Annual allocation: ${quota.annualUsed} / ${quota.annualLimit} ${quota.unit} · ${Math.max(0, quota.annualLimit - quota.annualUsed)} remaining`;
+
+      const item = window.IMS.getLocalRecords('items')
+        .find(entry => String(entry.id) === String(quota.itemId));
+      const requestableQuantity = item && Number(item.quantity) > 0
+        ? Math.min(Number(item.quantity), Number(window.IMS.getQuarterlyRequestLimitRemaining(
+          quota.itemId, user.office
+        )))
+        : 0;
+      const requestAvailability = document.createElement('p');
+      requestAvailability.className = 'mt-2 text-sm text-cbsua-muted';
+      requestAvailability.textContent = requestableQuantity > 0
+        ? `${requestableQuantity} ${quota.unit} can be requested this quarter.`
+        : 'No quantity is currently available to request.';
+
+      const quarters = document.createElement('div');
+      quarters.className = 'mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4';
+      quota.quarterLimits.forEach((limit, index) => {
+        const quarter = document.createElement('div');
+        quarter.className = `rounded-md px-2 py-2 text-center text-xs ${index === currentQuarter ? 'bg-cbsua-pale font-semibold text-cbsua-primary' : 'bg-gray-50 text-cbsua-muted'}`;
+        quarter.textContent = `Q${index + 1}: ${quota.quarterUsage[index]} / ${limit} ${quota.unit}`;
+        quarters.append(quarter);
+      });
+      card.append(heading, annualUsage, requestAvailability, quarters);
+      if (requestableQuantity > 0) {
+        const requestButton = document.createElement('button');
+        requestButton.type = 'button';
+        requestButton.dataset.openModal = '';
+        requestButton.dataset.requestItem = quota.itemId;
+        requestButton.className = 'mt-4 rounded-lg bg-cbsua-primary px-3 py-2 text-sm font-medium text-white hover:bg-green-700';
+        requestButton.textContent = 'Request this item';
+        card.append(requestButton);
+      }
+      officeItemAllocationList.append(card);
+    });
+  }
+
+  function render() {
+    const user = window.IMS.currentUser;
     if (!user) return;
 
     const officeName = user.office || 'Office not set';
-    document.getElementById('userName')!.textContent = user.name || user.username;
-    document.getElementById('userOffice')!.textContent = officeName;
-    document.getElementById('officeGreeting')!.textContent = `${officeName} · ${user.employeeId || 'Employee ID not set'}`;
+    document.getElementById('userName').textContent = user.name || user.username;
+    document.getElementById('userOffice').textContent = officeName;
+    document.getElementById('officeGreeting').textContent = `${officeName} · ${user.employeeId || 'Employee ID not set'}`;
+    renderOfficeItemAllocations(user);
 
     const officeKey = officeName.trim().toLowerCase();
     const employeeId = (user.employeeId || '').trim().toUpperCase();
-    const requests = ims.getLocalRecords('requests').filter(request => {
+    const requests = window.IMS.getLocalRecords('requests').filter(request => {
       if ((request.office || '').trim().toLowerCase() !== officeKey) return false;
       if (request.requesterId != null) return String(request.requesterId) === String(user.id);
       return employeeId && (request.employeeId || '').trim().toUpperCase() === employeeId;
-    }).sort((left, right) =>
-      new Date((right.createdAt || right.date) as string).getTime()
-      - new Date((left.createdAt || left.date) as string).getTime());
+    }).sort((left, right) => new Date(right.createdAt || right.date) - new Date(left.createdAt || left.date));
     currentRequests = requests;
     renderNotifications(requests);
-    const statusCount = (status: string): number => requests.filter(request =>
+    const statusCount = status => requests.filter(request =>
       (request.status || 'Pending').toLowerCase() === status.toLowerCase()).length;
 
-    document.getElementById('myRequestCount')!.textContent = String(requests.length);
-    document.getElementById('pendingRequestCount')!.textContent = String(statusCount('Pending'));
-    document.getElementById('approvedRequestCount')!.textContent = String(statusCount('Approved'));
-    document.getElementById('issuedRequestCount')!.textContent = String(statusCount('Issued'));
+    document.getElementById('myRequestCount').textContent = String(requests.length);
+    document.getElementById('pendingRequestCount').textContent = String(statusCount('Pending'));
+    document.getElementById('approvedRequestCount').textContent = String(statusCount('Approved'));
+    document.getElementById('issuedRequestCount').textContent = String(statusCount('Issued'));
 
     if (requestList) {
       requestList.replaceChildren();
@@ -386,61 +454,66 @@
       }
     }
 
-    const items = ims.getLocalRecords('items');
+    const items = window.IMS.getLocalRecords('items');
     renderAvailableItems(items);
-    const officeField = document.getElementById('requestOffice') as HTMLInputElement | null;
-    const recipientField = document.getElementById('requestRecipient') as HTMLInputElement | null;
-    const employeeIdField = document.getElementById('requestEmployeeId') as HTMLInputElement | null;
+    const officeField = document.getElementById('requestOffice');
+    const recipientField = document.getElementById('requestRecipient');
+    const employeeIdField = document.getElementById('requestEmployeeId');
     if (officeField) {
       officeField.value = user.office || '';
-      const officeId = user.officeId || ims.accounts.getOfficeId(user.office);
-      officeField.title = officeId ? `${officeId} — ${user.office}` : user.office || '';
-      const officeIdField = document.getElementById('requestOfficeId');
-      if (officeIdField) officeIdField.textContent = officeId ? `Office ID: ${officeId}` : '';
     }
     if (recipientField) recipientField.value = user.name || '';
     if (employeeIdField) {
       employeeIdField.value = user.employeeId || '';
-      employeeIdField.readOnly = false;
+      employeeIdField.readOnly = Boolean(user.employeeId);
     }
   }
 
   itemSelect?.addEventListener('change', () => {
-    updateQuantityLimit(ims.getLocalRecords('items').filter(item => Number(item.quantity) > 0));
+    updateQuantityLimit(window.IMS.getLocalRecords('items').filter(item => Number(item.quantity) > 0));
   });
   requestList?.addEventListener('click', async event => {
-    const cancelButton = (event.target as Element).closest<HTMLElement>('[data-cancel-request]');
+    const editButton = event.target.closest('[data-edit-request]');
+    if (editButton) {
+      const request = currentRequests.find(entry => entry.id === editButton.dataset.editRequest);
+      if (!request || request.status !== 'Pending') return;
+      window.dispatchEvent(new CustomEvent('ims:edit-request', {
+        detail: { requestId: request.id, opener: editButton }
+      }));
+      return;
+    }
+    const cancelButton = event.target.closest('[data-cancel-request]');
     if (!cancelButton) return;
-    const requestId = cancelButton.dataset.cancelRequest!;
+    const requestId = cancelButton.dataset.cancelRequest;
     const request = currentRequests.find(entry => entry.id === requestId);
     if (!request || request.status !== 'Pending') return;
     if (!window.confirm(`Cancel pending request ${requestId}?`)) return;
-    if (await ims.cancelRequest(requestId)) {
-      ims.showToast(`${requestId} cancelled.`);
+    if (await window.IMS.cancelRequest(requestId)) {
+      window.IMS.showToast(`${requestId} cancelled.`);
     }
   });
   notificationToggle?.addEventListener('click', () => {
     setNotificationPanelOpen(notificationPanel?.classList.contains('hidden'));
   });
   notificationList?.addEventListener('click', event => {
-    const link = (event.target as Element).closest<HTMLAnchorElement>('[data-notification-key]');
+    const link = event.target.closest('[data-notification-key]');
     if (!link) return;
     event.preventDefault();
-    const user = ims.currentUser;
+    const user = window.IMS.currentUser;
     if (!user) return;
     const readKeys = readNotificationKeys(user);
-    readKeys.add(link.dataset.notificationKey!);
+    readKeys.add(link.dataset.notificationKey);
     saveNotificationKeys(user, readKeys);
     const requestId = link.dataset.requestId;
     renderNotifications(currentRequests);
     setNotificationPanelOpen(false);
-    const row = Array.from(requestList?.querySelectorAll<HTMLTableRowElement>('tr[data-request-id]') || [])
+    const row = [...(requestList?.querySelectorAll('tr[data-request-id]') || [])]
       .find(entry => entry.dataset.requestId === requestId);
     row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     row?.focus({ preventScroll: true });
   });
   markNotificationsRead?.addEventListener('click', () => {
-    const user = ims.currentUser;
+    const user = window.IMS.currentUser;
     if (!user) return;
     const readKeys = readNotificationKeys(user);
     currentNotifications.forEach(notification => readKeys.add(notification.key));
@@ -448,12 +521,24 @@
     renderNotifications(currentRequests);
   });
   document.addEventListener('click', event => {
-    const requestButton = (event.target as Element).closest<HTMLButtonElement>('[data-request-item]');
+    const requestButton = event.target.closest('[data-request-item]');
     if (requestButton && itemSelect) {
-      itemSelect.value = requestButton.dataset.requestItem!;
-      itemSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      const itemId = requestButton.dataset.requestItem;
+      const item = window.IMS.getLocalRecords('items')
+        .find(entry => String(entry.id) === String(itemId));
+      const classificationKey = Object.keys(requestClassifications).find(key =>
+        requestClassifications[key].itemClassification
+          === String(item?.supplyClassification || '').trim().toLowerCase());
+      const classificationButton = classificationKey
+        ? document.querySelector(`[data-select-supply-classification="${classificationKey}"]`)
+        : null;
+      classificationButton?.click();
+      if ([...itemSelect.options].some(option => option.value === itemId)) {
+        itemSelect.value = itemId;
+        itemSelect.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
-    if (!notificationPanel?.contains(event.target as Node) && !notificationToggle?.contains(event.target as Node)) {
+    if (!notificationPanel?.contains(event.target) && !notificationToggle?.contains(event.target)) {
       setNotificationPanelOpen(false);
     }
   });
@@ -461,15 +546,13 @@
     if (event.key === 'Escape') setNotificationPanelOpen(false);
   });
   window.addEventListener('ims:records-updated', render);
+  window.addEventListener('ims:request-classification-changed', () => {
+    renderRequestItemOptions(window.IMS.getLocalRecords('items'));
+  });
   window.addEventListener('storage', event => {
-    if (event.key === 'cbsuaSupplyRecords') {
-      ims.initializeRecords()
-        .then(() => window.dispatchEvent(new CustomEvent('ims:records-updated')))
-        .catch((error: unknown) => console.error('Your dashboard could not be refreshed.', error));
-    } else if (event.key?.startsWith('cbsuaSupplyUserNotificationReads:')) {
+    if (event.key?.startsWith('cbsuaSupplyUserNotificationReads:')) {
       renderNotifications(currentRequests);
     }
   });
   render();
 });
-})();

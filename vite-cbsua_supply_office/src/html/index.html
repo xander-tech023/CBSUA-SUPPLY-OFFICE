@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CBSUA Supply Office IMS — Log In</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
 </head>
 
@@ -94,32 +94,6 @@
             <p class="text-cbsua-muted mb-1">Register an account for your campus office.</p>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label class="block font-medium mb-2" for="firstName">First name *</label>
-              <input type="text" id="firstName" name="firstName" autocomplete="given-name" minlength="2" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="First name" required />
-            </div>
-            <div>
-              <label class="block font-medium mb-2" for="middleName">Middle name</label>
-              <input type="text" id="middleName" name="middleName" autocomplete="additional-name" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Middle name (optional)" />
-            </div>
-          </div>
-
-          <div>
-            <label class="block font-medium mb-2" for="surname">Surname *</label>
-            <input type="text" id="surname" name="surname" autocomplete="family-name" minlength="2" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Surname" required />
-          </div>
-
-          <div>
-            <label class="block font-medium mb-2" for="registerEmployeeId">Employee ID *</label>
-            <input type="text" id="registerEmployeeId" name="employeeId" autocomplete="off" maxlength="24" pattern="[A-Za-z0-9\-]{2,24}" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Employee ID" required />
-          </div>
-
-          <div>
-            <label class="block font-medium mb-2" for="registerPosition">Employee Position *</label>
-            <input type="text" id="registerPosition" name="position" autocomplete="organization-title" minlength="2" maxlength="80" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Your position in the office" required />
-          </div>
-
           <div>
             <label class="block font-medium mb-2" for="registerOffice">Office *</label>
             <select id="registerOffice" name="office" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" required>
@@ -170,9 +144,52 @@
           </div>
 
           <div>
+            <label class="block font-medium mb-2" for="registerEmployeeId">Employee ID *</label>
+            <input type="text" id="registerEmployeeId" name="employeeId" autocomplete="off" maxlength="24" pattern="[A-Za-z0-9\-]{2,24}" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Employee ID" required />
+          </div>
+
+          <div>
+            <label class="block font-medium mb-2" for="registerPosition">Employee Position *</label>
+            <select id="registerPosition" name="position" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" required>
+              <option value="">Select your office first</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block font-medium mb-2" for="firstName">First name *</label>
+              <input type="text" id="firstName" name="firstName" autocomplete="given-name" minlength="2" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="First name" required />
+            </div>
+            <div>
+              <label class="block font-medium mb-2" for="middleName">Middle name</label>
+              <input type="text" id="middleName" name="middleName" autocomplete="additional-name" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Middle name (optional)" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-medium mb-2" for="surname">Surname *</label>
+            <input type="text" id="surname" name="surname" autocomplete="family-name" minlength="2" maxlength="40" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Surname" required />
+          </div>
+
+          <div>
             <label class="block font-medium mb-2" for="institutionalEmail">Institutional email *</label>
-            <input type="email" id="institutionalEmail" name="email" autocomplete="email" maxlength="254" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="name@cbsua.edu.ph" required />
-            <p class="text-cbsua-muted text-xs mt-1">Use the institutional email address of your office.</p>
+            <div class="flex items-center gap-2">
+              <input type="email" id="institutionalEmail" name="email" autocomplete="email" maxlength="254" class="min-w-0 flex-1 px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="name@cbsua.edu.ph" required />
+              <span id="institutionalEmailVerifiedMark" class="hidden shrink-0 text-blue-600" role="status" aria-label="Email verified" title="Email verified">
+                <svg viewBox="0 0 24 24" class="h-6 w-6 fill-current" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.1 14.2-4-4 1.4-1.4 2.6 2.6 5-5 1.4 1.4-6.4 6.4Z"/></svg>
+              </span>
+            </div>
+            <p id="institutionalEmailFeedback" class="text-cbsua-muted text-xs mt-1" aria-live="polite">Use your @cbsua.edu.ph address and verify it with the emailed code.</p>
+            <button type="button" id="sendEmailVerification" class="mt-2 rounded-lg border border-cbsua-border px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light disabled:cursor-not-allowed disabled:opacity-50">
+              Send verification code
+            </button>
+            <div id="emailVerificationPanel" class="hidden mt-3 rounded-lg border border-cbsua-border bg-gray-50 p-3">
+              <label class="block font-medium mb-2" for="emailVerificationCode">Email verification code *</label>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input type="text" id="emailVerificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="min-w-0 flex-1 px-3 py-2 border border-cbsua-border rounded-lg" placeholder="6-digit code" />
+                <button type="button" id="verifyEmailCode" class="rounded-lg bg-cbsua-primary px-4 py-2 text-sm font-medium text-white hover:bg-green-700">Verify email</button>
+              </div>
+            </div>
           </div>
 
           <div>
@@ -255,7 +272,7 @@
 
 </body>
 <script type="module">
-  import { initializeLogin } from '../Javascript/login.js';
+  import { initializeLogin } from '../Javascript/login.ts';
   initializeLogin();
 </script>
 </html>

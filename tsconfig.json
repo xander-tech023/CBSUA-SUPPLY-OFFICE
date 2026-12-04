@@ -1,17 +1,23 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
-    "lib": ["ES2020", "DOM"],
-    "module": "None",
+    "target": "ES2022",
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "rootDir": ".",
+    "outDir": "server-dist",
     "strict": true,
-    "alwaysStrict": false,
+    "noImplicitAny": false,
+    "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "noEmit": false,
-    "rootDir": "./Javascript",
-    "outDir": "./Javascript",
-    "types": []
+    "noEmitOnError": true,
+    "types": ["node"]
   },
-  "include": ["Javascript/**/*.ts"],
-  "exclude": ["node_modules", "vite-cbsua_supply_office"]
+  "include": [
+    "api-server.ts",
+    "database-api.ts",
+    "database.ts",
+    "database/**/*.ts"
+  ],
+  "exclude": ["node_modules", "server-dist", "vite-cbsua_supply_office"]
 }

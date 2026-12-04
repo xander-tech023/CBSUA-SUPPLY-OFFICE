@@ -50,7 +50,7 @@ const officeNames = [
 ];
 
 async function initializeSchema(pool) {
-  const schema = fs.readFileSync(path.join(__dirname, 'database', 'schema.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
   for (const statement of schema.split(/;\s*(?:\r?\n|$)/).map(value => value.trim()).filter(Boolean)) {
     await pool.query(statement);
   }
@@ -107,8 +107,12 @@ async function seedSampleOfficeAllocations(pool) {
       `SELECT id, name FROM offices WHERE is_active = 1 AND name IN (${placeholders})`,
       officeNames
     );
-    const officeByName = new Map(officeRows.map(office => [office.name, office]));
-    const offices = officeNames.map(name => officeByName.get(name)).filter(Boolean);
+    const officeByName = new Map<string, { id: number; name: string }>(
+      officeRows.map(office => [office.name, office] as [string, { id: number; name: string }])
+    );
+    const offices = officeNames
+      .map(name => officeByName.get(name))
+      .filter((office): office is { id: number; name: string } => Boolean(office));
     if (offices.length !== officeNames.length) {
       throw new Error('Sample allocations require every configured office to be active in the database.');
     }
@@ -126,8 +130,15 @@ async function seedSampleOfficeAllocations(pool) {
         ORDER BY name, item_code`,
       [minimumCampusStock]
     );
-    const seeded = [];
-    const skipped = [];
+    const seeded: Array<{
+      itemCode: string;
+      itemName: string;
+      stock: number;
+      officeCount: number;
+      minimumAnnualPerOffice: number;
+      remainder: number;
+    }> = [];
+    const skipped: Array<{ itemCode: string; reason: string }> = [];
 
     for (const item of items) {
       const [existing] = await connection.execute(
@@ -288,6 +299,26 @@ async function initializeDatabase() {
     );
     if (attachmentColumns.length === 0) {
       await pool.query('ALTER TABLE stock_receipts ADD COLUMN attachment_name VARCHAR(255) NULL AFTER remarks');
+    }
+
+    const [initialQuantityColumns] = await pool.execute(
+      "SHOW COLUMNS FROM inventory_items LIKE 'initial_quantity'"
+    );
+    if (initialQuantityColumns.length === 0) {
+      await pool.query(
+        'ALTER TABLE inventory_items ADD COLUMN initial_quantity DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER quantity_on_hand'
+      );
+      await pool.query(
+        `UPDATE inventory_items i
+         LEFT JOIN (
+           SELECT item_id, MIN(id) AS movement_id
+             FROM stock_movements
+            WHERE movement_type = 'Opening'
+            GROUP BY item_id
+         ) first_opening ON first_opening.item_id = i.id
+         LEFT JOIN stock_movements opening ON opening.id = first_opening.movement_id
+          SET i.initial_quantity = COALESCE(opening.quantity_after, i.quantity_on_hand)`
+      );
     }
 
     await configureAccount(pool, 'admin', 'ADMIN_PASSWORD', process.env.ADMIN_USERNAME || 'admin',

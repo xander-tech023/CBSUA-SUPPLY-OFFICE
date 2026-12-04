@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Suppliers — CBSUA Supply IMS</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
-  <script type="module" src="../Javascript/form-validation.js"></script>
+  <script type="module" src="../Javascript/form-validation.ts"></script>
 
 </head>
 <body class="font-sans bg-gray-50 min-h-screen">
@@ -73,15 +73,38 @@
         </button>
       </div>
 
+      <section id="supplierStatistics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6" aria-busy="true">
+        <div class="stat-card">
+          <p class="text-cbsua-muted text-sm">Total suppliers</p>
+          <p id="supplierTotalCount" class="text-3xl font-bold mt-1">0</p>
+          <p class="text-xs text-cbsua-muted mt-1">Registered suppliers</p>
+        </div>
+        <div class="stat-card">
+          <p class="text-cbsua-muted text-sm">Active suppliers</p>
+          <p id="supplierActiveCount" class="text-3xl font-bold mt-1">0</p>
+          <p class="text-xs text-cbsua-muted mt-1">Available for receiving</p>
+        </div>
+        <div class="stat-card">
+          <p class="text-cbsua-muted text-sm">Items linked</p>
+          <p id="supplierItemsLinkedCount" class="text-3xl font-bold mt-1">0</p>
+          <p class="text-xs text-cbsua-muted mt-1">Inventory items assigned to suppliers</p>
+        </div>
+        <div class="stat-card">
+          <p class="text-cbsua-muted text-sm">Receiving records</p>
+          <p id="supplierReceivingCount" class="text-3xl font-bold mt-1">0</p>
+          <p class="text-xs text-cbsua-muted mt-1">Saved delivery transactions</p>
+        </div>
+      </section>
+
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Supplier List -->
         <div class="lg:col-span-2 stat-card">
           <div class="flex justify-between items-center mb-4">
             <h5 class="font-semibold">Registered suppliers</h5>
-            <p class="text-sm text-cbsua-muted">3 supplier records</p>
+            <p id="supplierRecordCount" class="text-sm text-cbsua-muted">0 supplier records</p>
           </div>
           
-          <div class="space-y-4">
+          <div id="supplierCardList" class="space-y-4">
             <!-- Supplier Card 1 -->
             <div class="border border-cbsua-border rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
               <div class="flex justify-between items-start">
@@ -182,28 +205,6 @@
               <li>✓ Contact details are for internal reference only</li>
             </ul>
           </div>
-          
-          <div class="stat-card">
-            <h5 class="font-semibold mb-3">Statistics</h5>
-            <div class="space-y-3 text-sm">
-              <div class="flex justify-between">
-                <span class="text-cbsua-muted">Total suppliers</span>
-                <span class="font-medium">3</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-cbsua-muted">Active</span>
-                <span class="font-medium text-green-600">3</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-cbsua-muted">Items linked</span>
-                <span class="font-medium">13</span>
-              </div>
-              <div class="flex justify-between">
-                <span class="text-cbsua-muted">Receiving records</span>
-                <span class="font-medium">22</span>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </main>
@@ -218,8 +219,8 @@
       </div>
       <form id="supplierForm" class="space-y-4">
         <div>
-          <label class="block font-medium mb-2">Supplier ID *</label>
-          <input type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="SUP-004" readonly />
+          <label for="supplierId" class="block font-medium mb-2">Supplier ID</label>
+          <input id="supplierId" type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" placeholder="Generated automatically" readonly />
         </div>
         <div>
           <label class="block font-medium mb-2">Company / Business Name *</label>

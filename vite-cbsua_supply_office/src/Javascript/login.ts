@@ -32,13 +32,127 @@ export function initializeLogin() {
   let approvedResetUsername = '';
 
   const officeSelect = document.getElementById('registerOffice');
+  const positionSelect = document.getElementById('registerPosition');
+  const institutionalEmail = document.getElementById('institutionalEmail');
+  const institutionalEmailVerifiedMark = document.getElementById('institutionalEmailVerifiedMark');
+  const institutionalEmailFeedback = document.getElementById('institutionalEmailFeedback');
+  const sendEmailVerification = document.getElementById('sendEmailVerification');
+  const emailVerificationPanel = document.getElementById('emailVerificationPanel');
+  const emailVerificationCode = document.getElementById('emailVerificationCode');
+  const verifyEmailCode = document.getElementById('verifyEmailCode');
+  let verifiedEmail = '';
   if (officeSelect) {
     [...officeSelect.options].forEach(option => {
       if (!option.value) return;
       option.value = option.textContent.trim();
-      option.textContent = `${window.IMS.accounts.getOfficeId(option.value)} — ${option.value}`;
     });
   }
+  function refreshRegistrationPositions() {
+    if (!officeSelect || !positionSelect) return;
+    const previousPosition = positionSelect.value;
+    const positions = officeSelect.value
+      ? window.IMS.accounts.getAllowedPositionsForOffice(officeSelect.value)
+      : [];
+    positionSelect.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = officeSelect.value ? 'Select your position' : 'Select your office first';
+    positionSelect.append(placeholder);
+    positions.forEach(position => {
+      const option = document.createElement('option');
+      option.value = position;
+      option.textContent = position;
+      positionSelect.append(option);
+    });
+    positionSelect.value = positions.includes(previousPosition) ? previousPosition : '';
+  }
+  officeSelect?.addEventListener('change', refreshRegistrationPositions);
+  refreshRegistrationPositions();
+
+  function isInstitutionalEmail(email) {
+    return /^[^\s@]+@cbsua\.edu\.ph$/i.test(String(email || '').trim());
+  }
+
+  function renderEmailVerification() {
+    const email = institutionalEmail?.value.trim().toLowerCase() || '';
+    const isVerified = Boolean(email && email === verifiedEmail);
+    institutionalEmailVerifiedMark?.classList.toggle('hidden', !isVerified);
+    if (sendEmailVerification) {
+      sendEmailVerification.disabled = !isInstitutionalEmail(email) || isVerified;
+      sendEmailVerification.textContent = isVerified ? 'Email verified' : 'Send verification code';
+    }
+    if (isVerified) {
+      institutionalEmailFeedback.textContent = 'This email address is verified.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-blue-600';
+    } else if (isInstitutionalEmail(email)) {
+      institutionalEmailFeedback.textContent = 'Domain accepted. Send a code to verify that you own this address.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-cbsua-muted';
+    } else {
+      institutionalEmailFeedback.textContent = 'Use your @cbsua.edu.ph address and verify it with the emailed code.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-cbsua-muted';
+    }
+  }
+
+  institutionalEmail?.addEventListener('input', () => {
+    if (institutionalEmail.value.trim().toLowerCase() !== verifiedEmail) {
+      verifiedEmail = '';
+      emailVerificationCode.value = '';
+      emailVerificationPanel.classList.add('hidden');
+    }
+    renderEmailVerification();
+  });
+  emailVerificationCode?.addEventListener('input', () => {
+    emailVerificationCode.value = emailVerificationCode.value.replace(/\D/g, '').slice(0, 6);
+  });
+  sendEmailVerification?.addEventListener('click', async () => {
+    const email = institutionalEmail.value.trim().toLowerCase();
+    if (!isInstitutionalEmail(email)) {
+      institutionalEmailFeedback.textContent = 'Enter a valid address ending in @cbsua.edu.ph.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-red-600';
+      return;
+    }
+    sendEmailVerification.disabled = true;
+    sendEmailVerification.textContent = 'Sending code…';
+    try {
+      const result = await window.IMS.accounts.sendEmailVerification(email);
+      if (result.verified) {
+        verifiedEmail = email;
+        emailVerificationPanel.classList.add('hidden');
+        renderEmailVerification();
+        return;
+      }
+      emailVerificationPanel.classList.remove('hidden');
+      institutionalEmailFeedback.textContent = 'If this address can be used, a verification code has been sent. Check your inbox and spam folder.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-cbsua-muted';
+      emailVerificationCode.focus();
+    } catch (error) {
+      institutionalEmailFeedback.textContent = error.message || 'The verification code could not be sent.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-red-600';
+    } finally {
+      renderEmailVerification();
+    }
+  });
+  verifyEmailCode?.addEventListener('click', async () => {
+    const email = institutionalEmail.value.trim().toLowerCase();
+    if (!/^\d{6}$/.test(emailVerificationCode.value)) {
+      institutionalEmailFeedback.textContent = 'Enter the six-digit code sent to your email.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-red-600';
+      return;
+    }
+    verifyEmailCode.disabled = true;
+    try {
+      await window.IMS.accounts.verifyEmailCode(email, emailVerificationCode.value);
+      verifiedEmail = email;
+      emailVerificationPanel.classList.add('hidden');
+      renderEmailVerification();
+    } catch (error) {
+      institutionalEmailFeedback.textContent = error.message || 'The email could not be verified.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-red-600';
+    } finally {
+      verifyEmailCode.disabled = false;
+    }
+  });
+  renderEmailVerification();
 
   function setChangePasswordMode(enabled, username) {
     if (enabled) registrationSuccess.classList.add('hidden');
@@ -149,7 +263,7 @@ export function initializeLogin() {
     registrationForm?.classList.toggle('hidden', !registering);
     showRegistration?.classList.toggle('hidden', registering);
     loginHeading?.classList.toggle('hidden', registering);
-    if (registering) document.getElementById('firstName')?.focus();
+    if (registering) officeSelect?.focus();
   }
 
   showRegistration?.addEventListener('click', () => setAccountMode(true));
@@ -178,6 +292,14 @@ export function initializeLogin() {
       return;
     }
 
+    const email = institutionalEmail.value.trim().toLowerCase();
+    if (verifiedEmail !== email) {
+      institutionalEmailFeedback.textContent = 'Verify your @cbsua.edu.ph email address before creating the account.';
+      institutionalEmailFeedback.className = 'mt-1 text-xs text-red-600';
+      institutionalEmail.focus();
+      return;
+    }
+
     const registration = {
       firstName: document.getElementById('firstName').value.trim(),
       middleName: document.getElementById('middleName').value.trim(),
@@ -186,7 +308,7 @@ export function initializeLogin() {
       username: document.getElementById('registerUsername').value.trim(),
       office: document.getElementById('registerOffice').value,
       position: document.getElementById('registerPosition').value.trim(),
-      email: document.getElementById('institutionalEmail').value.trim(),
+      email,
       acceptedTerms: document.getElementById('acceptTerms').checked,
       password: registrationPassword.value
     };
@@ -194,6 +316,10 @@ export function initializeLogin() {
     window.IMS.accounts.register(registration)
       .then(() => {
         registrationForm.reset();
+        verifiedEmail = '';
+        emailVerificationPanel.classList.add('hidden');
+        emailVerificationCode.value = '';
+        renderEmailVerification();
         registrationSuccess.textContent = 'Account created successfully. You can now log in.';
         registrationSuccess.classList.remove('hidden');
         setAccountMode(false);

@@ -39,6 +39,12 @@ if (-not (Test-Path (Join-Path $frontendRoot 'node_modules'))) {
 }
 
 $null = Get-Command npm.cmd -ErrorAction Stop
+Write-Host 'Building the application and Express API...'
+& npm.cmd --prefix $repositoryRoot run build
+if ($LASTEXITCODE -ne 0) {
+  throw 'The frontend build failed. Fix the build errors before starting the API.'
+}
+
 $mysqlUser = Read-Host 'MySQL username [root]'
 if ([string]::IsNullOrWhiteSpace($mysqlUser)) {
   $mysqlUser = 'root'
@@ -58,7 +64,7 @@ try {
 }
 
 Write-Host 'Checking the MySQL Workbench server connection...'
-$connectionCheckOutput = & node (Join-Path $repositoryRoot 'database\check-connection.js') 2>&1
+$connectionCheckOutput = & node (Join-Path $repositoryRoot 'server-dist\database\check-connection.js') 2>&1
 $connectionCheckExitCode = $LASTEXITCODE
 if ($connectionCheckExitCode -ne 0) {
   $connectionCheckOutput | ForEach-Object { Write-Host $_ }
@@ -84,43 +90,58 @@ for ($attempt = 0; $attempt -lt 45; $attempt++) {
   try {
     $health = Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/health' -TimeoutSec 2
     if ($health.status -eq 'ok' -and $health.database -eq 'connected') {
-      $apiReady = $true
-      break
+      $applicationPage = Invoke-WebRequest -Uri 'http://127.0.0.1:3001/' -UseBasicParsing -TimeoutSec 2
+      if ($applicationPage.StatusCode -eq 200) {
+        $apiReady = $true
+        break
+      }
     }
   } catch {
     Start-Sleep -Seconds 1
   }
 }
 if (-not $apiReady) {
-  throw 'The API did not confirm a database connection within 45 seconds. Check the API console and MySQL Server.'
+  throw 'The API did not confirm its database connection and serve the frontend within 45 seconds. Check the API console, MySQL Server, and frontend build.'
 }
 
 $env:DB_PASSWORD = $null
 $env:DB_PASSWORD_CONFIGURED = $null
 $env:ADMIN_PASSWORD = $null
 $env:STAFF_PASSWORD = $null
-$viteProcess = Start-Process -FilePath $env:ComSpec `
-  -ArgumentList @('/c', 'npm.cmd --prefix vite-cbsua_supply_office run dev -- --host 127.0.0.1 --port 5173 --strictPort') `
-  -WorkingDirectory $repositoryRoot -PassThru
-$viteReady = $false
-for ($attempt = 0; $attempt -lt 30; $attempt++) {
-  $viteProcess.Refresh()
-  if ($viteProcess.HasExited) {
-    throw 'The Vite server stopped before becoming ready. Check the Vite console.'
-  }
-  try {
-    $null = Invoke-WebRequest -Uri 'http://127.0.0.1:5173/' -UseBasicParsing -TimeoutSec 2
-    $viteReady = $true
-    break
-  } catch {
-    Start-Sleep -Seconds 1
-  }
-}
-if (-not $viteReady) {
-  throw 'Vite did not become ready within 30 seconds. Check the Vite console.'
-}
 
-Write-Host 'MySQL database connected and both app servers are running.'
-Write-Host 'Open http://127.0.0.1:5173/ in your browser.'
-Write-Host 'Close the API and Vite console windows to stop the app.'
-Start-Process 'http://127.0.0.1:5173/'
+Write-Host 'MySQL database connected and the application API is running.'
+Write-Host 'Open locally: http://127.0.0.1:3001/'
+$networkInterfaces = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
+  Where-Object {
+    $_.OperationalStatus -eq [System.Net.NetworkInformation.OperationalStatus]::Up -and
+    $_.NetworkInterfaceType -ne [System.Net.NetworkInformation.NetworkInterfaceType]::Loopback
+  }
+$preferredInterfaces = $networkInterfaces |
+  Where-Object {
+    $_.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Ethernet -or
+    $_.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Wireless80211
+  }
+if ($preferredInterfaces) {
+  $networkInterfaces = $preferredInterfaces
+}
+$addresses = $networkInterfaces |
+  ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
+  Where-Object {
+    $_.Address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork
+  } |
+  ForEach-Object { $_.Address.IPAddressToString } |
+  Where-Object { $_ -notmatch '^(127|169\.254)\.' }
+$lanAddress = $addresses |
+  Where-Object { $_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)' } |
+  Select-Object -First 1
+if (-not $lanAddress) {
+  $lanAddress = $addresses | Select-Object -First 1
+}
+if ($lanAddress) {
+  Write-Host "On another device on the same network: http://${lanAddress}:3001/"
+} else {
+  Write-Host 'No LAN IPv4 address was detected. Set up a reachable network address before connecting another device.'
+}
+Write-Host 'Allow the app through Windows Firewall on a trusted private network if prompted.'
+Write-Host 'Close the API console window to stop the app.'
+Start-Process 'http://127.0.0.1:3001/'

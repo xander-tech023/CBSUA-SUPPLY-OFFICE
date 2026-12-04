@@ -44,9 +44,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.dispatchEvent(new CustomEvent('ims:records-updated'));
   } catch (error) {
     console.error('The workspace could not be initialized.', error);
-    const message = document.createElement('p');
+    const message = document.createElement('section');
     message.className = 'mx-auto mt-12 max-w-xl rounded-lg bg-red-50 p-5 text-red-800';
-    message.textContent = 'Could not connect to the database-backed workspace. Check that MySQL and the API are running, then reload this page.';
+    const heading = document.createElement('h1');
+    heading.className = 'font-semibold';
+    heading.textContent = 'Could not load database records';
+    const details = document.createElement('p');
+    details.className = 'mt-2 text-sm';
+    details.textContent = error instanceof Error
+      ? error.message
+      : 'An unexpected error occurred while connecting to the database.';
+    const instructions = document.createElement('p');
+    instructions.className = 'mt-2 text-sm';
+    instructions.textContent = 'Make sure MySQL is running, then run "npm run start:local" from the repository root and open http://127.0.0.1:3001/.';
+    message.append(heading, details, instructions);
     document.body.replaceChildren(message);
     return;
   }
@@ -247,10 +258,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           requestForm.querySelector('#requestOffice').value = currentUser.office || '';
           requestForm.querySelector('#requestRecipient').value = currentUser.name || currentUser.username;
           requestForm.querySelector('#requestEmployeeId').value = currentUser.employeeId || '';
-          requestForm.querySelector('#requestEmployeeId').readOnly = false;
+          requestForm.querySelector('#requestRecipient').readOnly = true;
+          requestForm.querySelector('#requestEmployeeId').readOnly = Boolean(currentUser.employeeId);
         }
         const officeOverride = new URLSearchParams(location.search).get('office');
-        if (officeOverride) requestForm.querySelector('#requestOffice').value = officeOverride;
+        if (officeOverride && currentUser.role !== 'end-user') {
+          requestForm.querySelector('#requestOffice').value = officeOverride;
+        }
         updateRequestLimitHint();
       }
     }
@@ -260,7 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       itemIdField.readOnly = true;
     }
     if (pageModal.id === 'supplierModal' && !pageModal.querySelector('#supplierForm').dataset.editingSupplier) {
-      pageModal.querySelector('#supplierForm input').value = nextRecordId('suppliers', 'SUP-', 0);
+      pageModal.querySelector('#supplierId').value = nextRecordId('suppliers', 'SUP-', 0);
     }
     pageModal.classList.remove('hidden');
     const dialog = pageModal.firstElementChild;
@@ -529,10 +543,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const details = createElement('dl', 'grid grid-cols-1 gap-3 rounded-xl border border-cbsua-border bg-gray-50 p-4 sm:grid-cols-2');
       [
         ['Request / Date', request.id, request.date],
-        ['Office / Recipient', request.office, [
-          request.recipient,
-          request.employeeId ? `ID ${request.employeeId}` : ''
-        ].filter(Boolean).join(' · ')],
+        ['Office / Recipient', request.office, request.recipient],
         ['Item / Quantity', request.item, request.quantity]
       ].forEach(([label, value, supportingText]) => {
         const group = createElement('div', 'min-w-0');
@@ -788,7 +799,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         fields[4].value = [...fields[4].options].find(option => option.textContent.includes(item.supplier))?.value || fields[4].options[0].value;
         fields[5].value = item.supplyClassification || '';
         fields[6].value = item.unit;
-        fields[7].value = item.minimum;
+        const openingQuantity = item.initialQuantity === undefined ? item.quantity : item.initialQuantity;
+        fields[7].value = Number((Number(openingQuantity) * 0.25).toFixed(2));
         fields[8].value = item.quantity;
         fields[9].value = item.expiry || '';
         fields[0].readOnly = true;
@@ -903,6 +915,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   // Form handlers
   function setupForms() {
+    const openingQuantity = document.querySelector('#itemOpeningQuantity');
+    const lowStockThreshold = document.querySelector('#itemLowStockThreshold');
+    const updateLowStockThreshold = () => {
+      if (openingQuantity && lowStockThreshold) {
+        lowStockThreshold.value = String(Number((Number(openingQuantity.value) * 0.25).toFixed(2)));
+      }
+    };
+    openingQuantity?.addEventListener('input', updateLowStockThreshold);
+    updateLowStockThreshold();
+
     document.addEventListener('submit', async event => {
       const form = event.target;
       if (form.id === 'loginForm' || form.id === 'officeQuotaForm') return;
@@ -912,13 +934,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fields = [...form.querySelectorAll('input, select, textarea')];
         const minimum = Number(fields[7].value);
         const quantity = Number(fields[8].value);
-        if (!Number.isSafeInteger(minimum) || minimum < 0 || !Number.isSafeInteger(quantity) || quantity < 0) {
+        if (!Number.isFinite(minimum) || minimum < 0 || !Number.isSafeInteger(quantity) || quantity < 0) {
           return showToast('Stock quantities must be whole numbers greater than or equal to zero.');
         }
         const item = {
           id: fields[0].value.trim().toUpperCase(), name: fields[1].value.trim(),
-          description: fields[2].value.trim(), category: fields[3].selectedOptions[0].textContent.split(' — ').slice(1).join(' — '),
-          supplier: fields[4].selectedOptions[0].textContent.split(' — ').slice(1).join(' — '),
+          description: fields[2].value.trim(), category: fields[3].value,
+          supplier: fields[4].value,
           supplyClassification: fields[5].value,
           unit: fields[6].value.trim(), minimum, quantity, expiry: fields[9].value
         };
@@ -1086,9 +1108,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         else {
           addSupplierCard(savedSupplier);
           fields[0].value = nextRecordId('suppliers', 'SUP-', 0);
-          const list = document.querySelector('main .space-y-4');
-          const count = [...document.querySelectorAll('main p')].find(paragraph => paragraph.textContent.includes('supplier records'));
-          if (count && list) count.textContent = `${list.children.length} suppliers`;
+          const list = document.querySelector('#supplierCardList');
+          const count = document.querySelector('#supplierRecordCount');
+          if (count && list) count.textContent = `${list.children.length} supplier records`;
           window.IMS.refreshPage();
         }
         resetModalForm(form);
@@ -1102,13 +1124,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         const itemId = form.querySelector('#receiveItem').value;
         const item = getLocalRecords('items').find(entry => entry.id === itemId);
         if (!item) return showToast('Choose a valid inventory item.');
+        const supplierId = form.querySelector('#receiveSupplier').value;
+        const supplier = getLocalRecords('suppliers').find(entry => entry.id === supplierId);
+        if (!supplier) return showToast('Choose a valid active supplier.');
         const deliveryReference = form.querySelector('#deliveryReference').value.trim();
         if (getLocalRecords('receipts').some(entry => entry.deliveryReference === deliveryReference)) {
           return showToast('This delivery reference has already been recorded.');
         }
         const receipt = {
           id: nextRecordId('receipts', `RCV-${new Date().getFullYear()}-`, 0),
-          supplier: form.querySelector('#receiveSupplier').selectedOptions[0].textContent.split(' — ').slice(1).join(' — '),
+          supplier: supplier.name,
           deliveryReference, itemId, itemName: item.name,
           quantity,
           receivedDate: form.querySelector('#receivedDate').value,

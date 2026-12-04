@@ -1,12 +1,14 @@
 const express = require('express');
-const os = require('node:os');
+import * as os from 'node:os';
 const path = require('node:path');
+const repositoryRoot = path.resolve(__dirname, '..');
+require('dotenv').config({ path: path.join(repositoryRoot, '.env') });
 const { initializeDatabase } = require('./database');
 const { registerDatabaseApi, createErrorHandler } = require('./database-api');
 
 const app = express();
 const port = Number(process.env.PORT) || 3001;
-const distDirectory = path.join(__dirname, 'vite-cbsua_supply_office', 'dist');
+const distDirectory = path.join(repositoryRoot, 'vite-cbsua_supply_office', 'dist');
 const assetFields = [
   'documentType',
   'classification',
@@ -78,7 +80,7 @@ function createScannerUrl(appUrl, request, asset) {
     throw new Error('Only ICS and PAR asset records can be shared as QR codes.');
   }
 
-  const payload = { version: 1 };
+  const payload: Record<string, string | number> = { version: 1 };
   for (const field of assetFields) {
     if (asset[field] === undefined || asset[field] === null) continue;
     if (!['string', 'number', 'boolean'].includes(typeof asset[field])) {
@@ -105,7 +107,9 @@ app.get('/api/scanner-link', (request, response) => {
   try {
     response.json({ url: createScannerUrl(request.query.appUrl, request, null) });
   } catch (error) {
-    response.status(400).json({ error: error.message });
+    response.status(400).json({
+      error: error instanceof Error ? error.message : 'The scanner link could not be created.'
+    });
   }
 });
 
@@ -113,7 +117,9 @@ app.post('/api/scanner-link', (request, response) => {
   try {
     response.json({ url: createScannerUrl(request.body?.appUrl, request, request.body?.asset) });
   } catch (error) {
-    response.status(400).json({ error: error.message });
+    response.status(400).json({
+      error: error instanceof Error ? error.message : 'The scanner link could not be created.'
+    });
   }
 });
 

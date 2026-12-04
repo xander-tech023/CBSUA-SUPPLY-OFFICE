@@ -1,4 +1,4 @@
-import { apiRequest, jsonRequest } from './api-client.js';
+import { apiRequest, jsonRequest } from './api-client.ts';
 
 window.IMS = window.IMS || {};
 
@@ -47,7 +47,23 @@ window.IMS = window.IMS || {};
     'Supply Office',
     'UMIS'
   ];
+  const academicOffices = new Set([
+    'college of education',
+    'college of engineering',
+    'college of information technology',
+    'college of industrial technology',
+    'college of criminology',
+    'environmental science and agroforestry program'
+  ]);
+  const academicPositions = ['Dean', 'Program Chairperson', 'Administrative Aide'];
+  const otherOfficePositions = ['Administrative Officer', 'Administrative Aide', 'Coordinator'];
   let passwordResetRequests = [];
+
+  function getAllowedPositionsForOffice(officeName) {
+    return academicOffices.has(String(officeName || '').trim().toLowerCase())
+      ? academicPositions
+      : otherOfficePositions;
+  }
 
   function getOfficeId(officeName) {
     const index = officeNames.findIndex(name =>
@@ -96,7 +112,12 @@ window.IMS = window.IMS || {};
       throw new Error('Employee position must be 2-100 characters.');
     }
     if (!officeNames.includes(office)) throw new Error('Select a valid office.');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid institutional email address.');
+    if (!getAllowedPositionsForOffice(office).includes(position)) {
+      throw new Error('Select a position allowed for the selected office.');
+    }
+    if (!/^[^\s@]+@cbsua\.edu\.ph$/.test(email) || email.length > 254) {
+      throw new Error('Use an email address ending in @cbsua.edu.ph.');
+    }
     if (!validatePassword(password)) {
       throw new Error('Password must be 8-64 characters and contain at least one letter and one number.');
     }
@@ -127,6 +148,7 @@ window.IMS = window.IMS || {};
   }
 
   window.IMS.accounts = {
+    getAllowedPositionsForOffice,
     async initialize(user) {
       if (user?.role === 'admin') await refreshAdminPasswordResetRequests();
     },
@@ -140,6 +162,17 @@ window.IMS = window.IMS || {};
     async register(registration) {
       const account = normalizeRegistration(registration);
       return apiRequest('/api/auth/register', jsonRequest('POST', account));
+    },
+    async sendEmailVerification(email) {
+      return apiRequest('/api/auth/email-verification/send', jsonRequest('POST', {
+        email: String(email || '').trim().toLowerCase()
+      }));
+    },
+    async verifyEmailCode(email, code) {
+      return apiRequest('/api/auth/email-verification/verify', jsonRequest('POST', {
+        email: String(email || '').trim().toLowerCase(),
+        code: String(code || '').trim()
+      }));
     },
     async updateEmployeeId(username, employeeId) {
       const normalizedEmployeeId = String(employeeId || '').trim().toUpperCase();

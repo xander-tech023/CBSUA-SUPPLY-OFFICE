@@ -1,4 +1,4 @@
-import { apiRequest, jsonRequest } from './api-client.js';
+import { apiRequest, jsonRequest } from './api-client.ts';
 
 window.IMS = window.IMS || {};
 window.IMS.pageFeatures = window.IMS.pageFeatures || [];
@@ -238,7 +238,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     const table = document.querySelector('#itemTableBody');
     if (!table) return;
     const existingRow = [...table.rows].find(row => row.dataset.itemId === item.id);
-    const status = item.status || (item.quantity <= 0 ? 'Out of stock' : item.quantity <= item.minimum ? 'Low stock' : 'In stock');
+    const status = item.status || (item.quantity <= 0 ? 'Out of stock' : isLowStock(item) ? 'Low stock' : 'In stock');
     const statusClass = status === 'Out of stock'
       ? 'badge rounded-full px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700'
       : status === 'Expiring soon'
@@ -277,7 +277,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
   }
 
   function addRequestRow(request) {
-    const table = document.querySelector('main tbody');
+    const table = document.querySelector('#requestTableBody');
     if (!table || !document.querySelector('#requestModal')) return;
     const existingRow = [...table.rows].find(row => row.dataset.requestId === request.id);
     const formSummary = request.documentType
@@ -299,9 +299,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
       const status = request.status || 'Pending';
       const date = existingRow.cells[0].querySelector('p.text-cbsua-muted');
       if (date) date.textContent = request.date;
-      setCellDetails(existingRow.cells[1], request.office, request.employeeId
-        ? `${request.recipient} · ID ${request.employeeId}`
-        : request.recipient);
+      setCellDetails(existingRow.cells[1], request.office, request.recipient);
       setCellDetails(existingRow.cells[2], request.item, itemDetails);
       const badge = existingRow.cells[4].querySelector('span');
       if (badge) Object.assign(badge, {
@@ -344,9 +342,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     const idCell = addCell('');
     idCell.append(createElement('p', 'font-medium', request.id), createElement('p', 'text-cbsua-muted text-xs', request.date));
     const officeCell = addCell('');
-    setCellDetails(officeCell, request.office, request.employeeId
-      ? `${request.recipient} · ID ${request.employeeId}`
-      : request.recipient);
+    setCellDetails(officeCell, request.office, request.recipient);
     const itemCell = addCell('');
     setCellDetails(itemCell, request.item, itemDetails);
     addCell(request.reviewedBy || '—');
@@ -381,7 +377,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
   }
 
   function addSupplierCard(supplier) {
-    const list = document.querySelector('main .space-y-4');
+    const list = document.querySelector('#supplierCardList');
     if (!list || !document.querySelector('#supplierModal')) return;
     if ([...list.children].some(card => card.dataset.supplierId === supplier.id)) return;
     const card = createElement('div', 'border border-cbsua-border rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors');
@@ -443,16 +439,21 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     const currentPage = location.pathname.split('/').pop();
     if (currentPage === 'suppliers.html') {
       const suppliers = getLocalRecords('suppliers');
-      const countElements = [...document.querySelectorAll('main p')];
-      const recordCount = countElements.find(paragraph => paragraph.textContent.includes('supplier records'));
+      const recordCount = document.querySelector('#supplierRecordCount');
       if (recordCount) recordCount.textContent = `${suppliers.length} supplier records`;
 
-      const statValues = [...document.querySelectorAll('main .stat-card .flex.justify-between span:last-child')];
-      if (statValues[0]) statValues[0].textContent = String(suppliers.length);
-      if (statValues[1]) statValues[1].textContent = String(suppliers.length);
-      if (statValues[2]) statValues[2].textContent = String(getLocalRecords('items').filter(item =>
-        suppliers.some(supplier => supplier.name === item.supplier)).length);
-      if (statValues[3]) statValues[3].textContent = String(getLocalRecords('receipts').length);
+      const totalCount = document.querySelector('#supplierTotalCount');
+      const activeCount = document.querySelector('#supplierActiveCount');
+      const linkedItemsCount = document.querySelector('#supplierItemsLinkedCount');
+      const receivingCount = document.querySelector('#supplierReceivingCount');
+      if (totalCount) totalCount.textContent = String(suppliers.length);
+      if (activeCount) activeCount.textContent = String(suppliers.length);
+      if (linkedItemsCount) {
+        linkedItemsCount.textContent = String(getLocalRecords('items')
+          .filter(item => String(item.supplier || '').trim()).length);
+      }
+      if (receivingCount) receivingCount.textContent = String(getLocalRecords('receipts').length);
+      document.querySelector('#supplierStatistics')?.setAttribute('aria-busy', 'false');
     }
     if (currentPage === 'dashboard.html') {
       [['receipts', 'Received'], ['issuances', 'Issued']]
@@ -469,9 +470,9 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     const resource = resourceByPage[currentPage];
     if (!resource) return;
     const table = document.querySelector('#itemTableBody')
-      || (currentPage === 'stock_request.html' ? document.querySelector('main tbody') : null);
+      || (currentPage === 'stock_request.html' ? document.querySelector('#requestTableBody') : null);
     if (table) table.replaceChildren();
-    const supplierList = currentPage === 'suppliers.html' ? document.querySelector('main .space-y-4') : null;
+    const supplierList = currentPage === 'suppliers.html' ? document.querySelector('#supplierCardList') : null;
     supplierList?.replaceChildren();
     const records = getLocalRecords(resource[0]);
     const recordsForDisplay = currentPage === 'inventory.html'
@@ -491,7 +492,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     filter?.dispatchEvent(new Event('input', { bubbles: true }));
     const idConfig = {
       'stock_request.html': ['#requestForm input[name="requestId"]', 'request'],
-      'suppliers.html': ['#supplierForm input[readonly]', 'suppliers', 'SUP-', 0]
+      'suppliers.html': ['#supplierId', 'suppliers', 'SUP-', 0]
     }[currentPage];
     if (idConfig) {
       const idField = document.querySelector(idConfig[0]);
@@ -527,9 +528,16 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     return `${prefix}${String(nextNumber).padStart(3, '0')}`;
   }
 
+  function isLowStock(item) {
+    const quantity = Number(item.quantity);
+    const initialQuantity = Number(item.initialQuantity);
+    return quantity > 0 && initialQuantity > 0 && quantity <= initialQuantity * 0.25;
+  }
+
   Object.assign(window.IMS, {
     initializeRecords: loadRecords,
     getLocalRecords,
+    isLowStock,
     getRemainingRequestQuantity,
     saveRecord,
     updateRequest,

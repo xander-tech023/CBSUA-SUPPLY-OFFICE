@@ -45,6 +45,18 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   CONSTRAINT fk_user_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS email_verifications (
+  email VARCHAR(254) NOT NULL,
+  code_hash CHAR(64) DEFAULT NULL,
+  code_salt CHAR(32) DEFAULT NULL,
+  expires_at DATETIME NOT NULL,
+  last_sent_at DATETIME NOT NULL,
+  attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  verified_at DATETIME DEFAULT NULL,
+  PRIMARY KEY (email),
+  KEY idx_email_verifications_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS item_categories (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   category_code VARCHAR(20) NOT NULL,
@@ -83,6 +95,7 @@ CREATE TABLE IF NOT EXISTS inventory_items (
   supply_classification ENUM('Consumable','Semi-expendable','Fixed Asset') DEFAULT NULL,
   unit VARCHAR(40) NOT NULL,
   quantity_on_hand DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  initial_quantity DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   minimum_quantity DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   expiry_date DATE DEFAULT NULL,
   property_number VARCHAR(80) DEFAULT NULL,

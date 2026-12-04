@@ -4,16 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Inventory — CBSUA Supply IMS</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
-  <script type="module" src="../Javascript/form-validation.js"></script>
-  <script type="module" src="../Javascript/inventory.js"></script>
-  <script type="module" src="../Javascript/scanner-link.js"></script>
+  <script type="module" src="../Javascript/form-validation.ts"></script>
+  <script type="module" src="../Javascript/inventory.ts"></script>
 
 </head>
 <body class="font-sans bg-gray-50 min-h-screen">
@@ -72,12 +70,6 @@
           <p class="text-cbsua-muted text-sm">One dependable record of campus supplies, stock levels, and storage details.</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <div class="flex flex-col items-end gap-1">
-            <button type="button" data-share-asset-scanner class="px-4 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50">
-              Share mobile scanner
-            </button>
-            <a data-asset-scanner-link hidden target="_blank" rel="noopener noreferrer" class="max-w-64 break-all text-right text-xs text-cbsua-primary underline"></a>
-          </div>
           <button type="button" data-open-category-modal class="px-4 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50">
             + Add categories
           </button>
@@ -122,27 +114,6 @@
           <button class="px-3 py-1.5 bg-orange-50 text-orange-700 rounded-full text-sm font-medium hover:bg-orange-100">Expiring soon · 2</button>
         </div>
       </div>
-
-      <section class="stat-card mb-6">
-        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 class="text-lg font-semibold">Item demand and supply movement</h3>
-            <p id="inventoryMovementDescription" class="text-xs text-cbsua-muted">Requested, issued, and received quantities · last 30 days</p>
-            <p id="inventoryDemandSummary" class="mt-2 text-sm font-medium" aria-live="polite">Identifying high-demand items…</p>
-            <p class="mt-1 text-xs text-cbsua-muted">Demand labels use request frequency over the last 30 days. Ties for the highest count are all marked High demand.</p>
-          </div>
-          <label class="flex items-center gap-2 text-sm">
-            <span class="text-cbsua-muted">Item</span>
-            <select id="inventoryMovementItem" class="max-w-56 rounded-lg border border-cbsua-border bg-white px-3 py-2" aria-label="Select item for movement trend"></select>
-          </label>
-        </div>
-        <div class="mb-4 flex flex-wrap gap-4 text-sm">
-          <span>Requested <strong id="inventoryRequestedTotal" class="text-lg">0</strong></span>
-          <span>Issued <strong id="inventoryIssuedTotal" class="text-lg">0</strong></span>
-          <span>Received <strong id="inventoryReceivedTotal" class="text-lg">0</strong></span>
-        </div>
-        <canvas id="inventoryMovementChart" height="220"></canvas>
-      </section>
 
       <!-- Inventory Table -->
       <div class="stat-card">
@@ -280,21 +251,21 @@
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label class="block font-medium mb-2">Category ID / name *</label>
+            <label class="block font-medium mb-2">Category *</label>
             <select class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-              <option>CAT-001 — Paper supplies</option>
-              <option>CAT-002 — Writing tools</option>
-              <option>CAT-003 — Printing</option>
-              <option>CAT-004 — Cleaning</option>
-              <option>CAT-005 — Office essentials</option>
+              <option>Paper supplies</option>
+              <option>Writing tools</option>
+              <option>Printing</option>
+              <option>Cleaning</option>
+              <option>Office essentials</option>
             </select>
           </div>
           <div>
-            <label class="block font-medium mb-2">Supplier ID / name *</label>
+            <label class="block font-medium mb-2">Supplier *</label>
             <select class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-              <option>SUP-001 — Bicol Office Depot</option>
-              <option>SUP-002 — Sipocot Print Supply</option>
-              <option>SUP-003 — Camarines Essentials</option>
+              <option>Bicol Office Depot</option>
+              <option>Sipocot Print Supply</option>
+              <option>Camarines Essentials</option>
             </select>
           </div>
         </div>
@@ -313,8 +284,8 @@
             <input type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="rolls" required />
           </div>
           <div>
-            <label class="block font-medium mb-2">Minimum stock *</label>
-            <input type="number" min="0" step="1" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="10" required />
+            <label for="itemLowStockThreshold" class="block font-medium mb-2">Low-stock alert at 25% of opening stock</label>
+            <input id="itemLowStockThreshold" type="number" min="0" step="0.01" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" value="1.25" readonly required />
           </div>
         </div>
         <div class="bg-cbsua-light p-4 rounded-lg">
@@ -323,7 +294,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block font-medium mb-2">Opening quantity *</label>
-              <input type="number" min="0" step="1" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="5" required />
+              <input id="itemOpeningQuantity" type="number" min="0" step="1" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="5" required />
             </div>
             <div>
               <label class="block font-medium mb-2">Optional expiry date</label>
@@ -347,6 +318,10 @@
         <button type="button" data-close-category-modal class="text-cbsua-muted hover:text-black" aria-label="Close dialog">✕</button>
       </div>
       <form id="addCategoryForm" class="space-y-5">
+        <div>
+          <label for="categoryId" class="block font-medium mb-2">Category ID</label>
+          <input id="categoryId" type="text" readonly class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" placeholder="Generated automatically" />
+        </div>
         <div>
           <label for="categoryName" class="block font-medium mb-2">Category name *</label>
           <input id="categoryName" name="categoryName" type="text" minlength="2" maxlength="50" pattern=".*\S.*" required

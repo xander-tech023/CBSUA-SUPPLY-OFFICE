@@ -1,14 +1,22 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
+const nodemailer = require('nodemailer');
 
 const SESSION_COOKIE = 'cbsua_supply_session';
 const SEQUENCES_TABLE = 'record_sequences';
 
 class ApiError extends Error {
+  status: number;
+
   constructor(status, message) {
     super(message);
     this.status = status;
   }
+}
+
+function getErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
+  return typeof error.code === 'string' ? error.code : undefined;
 }
 
 function route(handler) {
@@ -18,10 +26,10 @@ function route(handler) {
 function createErrorHandler() {
   return (error, request, response, next) => {
     if (response.headersSent) return next(error);
-    if (error.code === 'ER_DUP_ENTRY') {
+    if (getErrorCode(error) === 'ER_DUP_ENTRY') {
       return response.status(409).json({ error: 'A record with that code or name already exists.' });
     }
-    if (error.code === 'ER_NO_REFERENCED_ROW_2' || error.code === 'ER_BAD_NULL_ERROR') {
+    if (['ER_NO_REFERENCED_ROW_2', 'ER_BAD_NULL_ERROR'].includes(getErrorCode(error) || '')) {
       return response.status(400).json({ error: 'The submitted record references missing or incomplete data.' });
     }
     const status = Number(error.status) || 500;
@@ -139,7 +147,13 @@ function optionalDate(value, label) {
   return value === null || value === undefined || value === '' ? null : dateOnly(value, label);
 }
 
-function numericValue(value, label, { minimum = 0, allowEmpty = false } = {}) {
+function numericValue(value: unknown, label: string, options?: { minimum?: number; allowEmpty?: false }): number;
+function numericValue(value: unknown, label: string, options: { minimum?: number; allowEmpty: true }): number | null;
+function numericValue(
+  value: unknown,
+  label: string,
+  { minimum = 0, allowEmpty = false }: { minimum?: number; allowEmpty?: boolean } = {}
+): number | null {
   if ((value === null || value === undefined || value === '') && allowEmpty) return null;
   const number = Number(value);
   if (!Number.isFinite(number) || number < minimum) {
@@ -425,12 +439,12 @@ async function saveItem(connection, record, user) {
   const [result] = await connection.execute(
     `INSERT INTO inventory_items
       (item_code, name, description, category_id, supplier_id, supply_classification, unit,
-       quantity_on_hand, minimum_quantity, expiry_date, property_number, specifications,
+       quantity_on_hand, initial_quantity, minimum_quantity, expiry_date, property_number, specifications,
        estimated_useful_life_years, unit_cost, date_acquired, created_by, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     [
       itemCode, name, String(record.description || '').trim() || null, category?.id || null, supplier,
-      classification, unit, quantity, minimum, optionalDate(record.expiry, 'Expiry date'),
+      classification, unit, quantity, quantity, minimum, optionalDate(record.expiry, 'Expiry date'),
       record.propertyNumber || null,
       record.specifications || null, numericValue(record.estimatedUsefulLifeYears, 'Useful life', { allowEmpty: true }),
       numericValue(record.unitCost, 'Unit cost', { allowEmpty: true }),
@@ -857,12 +871,15 @@ async function cancelRequest(connection, requestId, user) {
 
 function inventoryStatus(item) {
   const quantity = Number(item.quantity_on_hand);
-  const minimum = Number(item.minimum_quantity);
+  const initialQuantity = Number(item.initial_quantity);
   const expiry = item.expiry_date ? new Date(`${item.expiry_date}T00:00:00`) : null;
-  const daysUntilExpiry = expiry ? Math.ceil((expiry - new Date()) / 86400000) : Infinity;
+  const daysUntilExpiry = expiry
+    ? Math.ceil((expiry.getTime() - Date.now()) / 86400000)
+    : Infinity;
   if (quantity <= 0) return 'Out of stock';
-  if (daysUntilExpiry <= 45) return 'Expiring soon';
-  return quantity <= minimum ? 'Low stock' : 'In stock';
+  const lowStock = initialQuantity > 0 && quantity <= initialQuantity * 0.25;
+  if (daysUntilExpiry <= 45) return lowStock ? 'Low expiring' : 'Expiring soon';
+  return lowStock ? 'Low stock' : 'In stock';
 }
 
 async function readRecords(pool, user) {
@@ -968,6 +985,7 @@ async function readRecords(pool, user) {
     unit: item.unit,
     supplier: item.supplier || '',
     minimum: Number(item.minimum_quantity),
+    initialQuantity: Number(item.initial_quantity),
     expiry: item.expiry_date || null,
     status: inventoryStatus(item),
     supplyClassification: item.supply_classification || '',
@@ -1117,7 +1135,9 @@ async function updateProfileEmployeeId(pool, user, employeeId) {
   try {
     await pool.execute('UPDATE users SET employee_id = ? WHERE id = ?', [normalized, user.id]);
   } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') throw new ApiError(409, 'That employee ID is already used by another account.');
+    if (getErrorCode(error) === 'ER_DUP_ENTRY') {
+      throw new ApiError(409, 'That employee ID is already used by another account.');
+    }
     throw error;
   }
   return normalized;
@@ -1143,7 +1163,23 @@ function validateRegistration(registration) {
     throw new ApiError(400, 'Enter valid names using letters, spaces, apostrophes, periods, or hyphens.');
   }
   if (position.length < 2 || position.length > 100) throw new ApiError(400, 'Employee position must be 2-100 characters.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, 'Enter a valid institutional email address.');
+  const academicOffices = new Set([
+    'college of education',
+    'college of engineering',
+    'college of information technology',
+    'college of industrial technology',
+    'college of criminology',
+    'environmental science and agroforestry program'
+  ]);
+  const allowedPositions = academicOffices.has(office.toLowerCase())
+    ? ['Dean', 'Program Chairperson', 'Administrative Aide']
+    : ['Administrative Officer', 'Administrative Aide', 'Coordinator'];
+  if (!allowedPositions.includes(position)) {
+    throw new ApiError(400, 'Select a position allowed for the selected office.');
+  }
+  if (!/^[^\s@]+@cbsua\.edu\.ph$/.test(email) || email.length > 254) {
+    throw new ApiError(400, 'Use an email address ending in @cbsua.edu.ph.');
+  }
   if (typeof password !== 'string' || password.length < 8 || password.length > 64
     || Buffer.byteLength(password, 'utf8') > 72
     || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
@@ -1151,6 +1187,165 @@ function validateRegistration(registration) {
   }
   if (registration.acceptedTerms !== true) throw new ApiError(400, 'You must accept the Terms and Conditions to create an account.');
   return { firstName, middleName, surname, employeeId, username, position, office, email, password };
+}
+
+function validateInstitutionalEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@cbsua\.edu\.ph$/.test(email)) {
+    throw new ApiError(400, 'Use an email address ending in @cbsua.edu.ph.');
+  }
+  return email;
+}
+
+function getEmailOtpSecret() {
+  const secret = process.env.EMAIL_OTP_SECRET || '';
+  if (Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new ApiError(503, 'Email verification is not configured. Set EMAIL_OTP_SECRET to a random secret of at least 32 characters.');
+  }
+  return secret;
+}
+
+function hashEmailVerificationCode(secret, salt, code) {
+  return crypto.createHmac('sha256', secret).update(`${salt}:${code}`).digest('hex');
+}
+
+function createVerificationTransporter() {
+  const host = String(process.env.SMTP_HOST || '').trim();
+  const user = String(process.env.SMTP_USER || '').trim();
+  const password = process.env.SMTP_PASSWORD || '';
+  const from = String(process.env.SMTP_FROM || user).trim();
+  const portValue = String(process.env.SMTP_PORT || '').trim();
+  const port = portValue ? Number(portValue) : 587;
+  const secureValue = String(process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const secure = secureValue ? secureValue === 'true' : port === 465;
+  if (!host || !from || !Number.isInteger(port) || port < 1 || port > 65535
+    || !['', 'true', 'false'].includes(secureValue)
+    || Boolean(user) !== Boolean(password)) {
+    throw new ApiError(503, 'Email verification is not configured. Set valid SMTP settings in the server environment.');
+  }
+  return {
+    transporter: nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      ...(user ? { auth: { user, pass: password } } : {})
+    }),
+    from
+  };
+}
+
+async function sendEmailVerification(pool, email) {
+  const otpSecret = getEmailOtpSecret();
+  const ticket = await withTransaction(pool, async connection => {
+    const [existingUsers] = await connection.execute(
+      'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
+      [email]
+    );
+    if (existingUsers[0]) return { alreadyInUse: true };
+
+    const [rows] = await connection.execute(
+      `SELECT verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE) AS already_verified,
+              last_sent_at > DATE_SUB(NOW(), INTERVAL 60 SECOND) AS rate_limited
+         FROM email_verifications WHERE email = ? FOR UPDATE`,
+      [email]
+    );
+    if (rows[0]?.already_verified) return { alreadyVerified: true };
+    if (rows[0]?.rate_limited) {
+      throw new ApiError(429, 'Wait one minute before requesting another verification code.');
+    }
+
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const salt = crypto.randomBytes(16).toString('hex');
+    const codeHash = hashEmailVerificationCode(otpSecret, salt, code);
+    await connection.execute(
+      `INSERT INTO email_verifications
+        (email, code_hash, code_salt, expires_at, last_sent_at, attempts, verified_at)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW(), 0, NULL)
+       ON DUPLICATE KEY UPDATE code_hash = VALUES(code_hash), code_salt = VALUES(code_salt),
+         expires_at = VALUES(expires_at), last_sent_at = NOW(), attempts = 0, verified_at = NULL`,
+      [email, codeHash, salt]
+    );
+    return { code, codeHash };
+  });
+
+  if (ticket.alreadyInUse || ticket.alreadyVerified) {
+    return { verified: Boolean(ticket.alreadyVerified) };
+  }
+
+  try {
+    const { transporter, from } = createVerificationTransporter();
+    await transporter.sendMail({
+      from,
+      to: email,
+      subject: 'CBSUA Supply Office account verification',
+      text: `Your CBSUA Supply Office verification code is ${ticket.code}. It expires in 10 minutes. If you did not request this code, you can ignore this message.`,
+      html: `<p>Your CBSUA Supply Office verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${ticket.code}</p><p>It expires in 10 minutes. If you did not request this code, you can ignore this message.</p>`
+    });
+  } catch (error) {
+    await pool.execute(
+      'DELETE FROM email_verifications WHERE email = ? AND code_hash = ?',
+      [email, ticket.codeHash]
+    );
+    if (error instanceof ApiError) throw error;
+    console.error('The institutional email verification message could not be sent.', error);
+    throw new ApiError(502, 'The verification email could not be sent. Check the SMTP settings and try again.');
+  }
+
+  return { verified: false };
+}
+
+async function verifyEmailCode(pool, email, code) {
+  if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'Enter the six-digit verification code.');
+  const otpSecret = getEmailOtpSecret();
+  const result = await withTransaction(pool, async connection => {
+    const [rows] = await connection.execute(
+      `SELECT code_hash, code_salt, attempts, expires_at <= NOW() AS expired,
+              verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE) AS already_verified
+         FROM email_verifications WHERE email = ? FOR UPDATE`,
+      [email]
+    );
+    const verification = rows[0];
+    if (verification?.already_verified) return { verified: true };
+    if (!verification || verification.expired || !verification.code_hash) {
+      return { verified: false, error: 'Request a new verification code and try again.' };
+    }
+    if (Number(verification.attempts) >= 5) {
+      return { verified: false, error: 'Too many incorrect codes. Request a new verification code.' };
+    }
+
+    const suppliedHash = Buffer.from(
+      hashEmailVerificationCode(otpSecret, verification.code_salt, code),
+      'hex'
+    );
+    const expectedHash = Buffer.from(verification.code_hash, 'hex');
+    if (expectedHash.length !== suppliedHash.length
+      || !crypto.timingSafeEqual(expectedHash, suppliedHash)) {
+      const attempts = Number(verification.attempts) + 1;
+      await connection.execute(
+        `UPDATE email_verifications
+            SET attempts = ?, code_hash = IF(? >= 5, NULL, code_hash),
+                expires_at = IF(? >= 5, NOW(), expires_at)
+          WHERE email = ?`,
+        [attempts, attempts, attempts, email]
+      );
+      return {
+        verified: false,
+        error: attempts >= 5
+          ? 'Too many incorrect codes. Request a new verification code.'
+          : 'That verification code is incorrect.'
+      };
+    }
+
+    await connection.execute(
+      `UPDATE email_verifications
+          SET code_hash = NULL, code_salt = NULL, verified_at = NOW()
+        WHERE email = ?`,
+      [email]
+    );
+    return { verified: true };
+  });
+  if (!result.verified) throw new ApiError(400, result.error);
+  return { verified: true };
 }
 
 async function fetchAccountById(pool, id) {
@@ -1221,25 +1416,59 @@ function registerDatabaseApi(app, pool) {
     response.json({ ok: true });
   }));
 
+  app.post('/api/auth/email-verification/send', route(async (request, response) => {
+    const email = validateInstitutionalEmail(request.body?.email);
+    await pool.execute(
+      `DELETE FROM email_verifications
+        WHERE expires_at <= NOW()
+           OR (verified_at IS NOT NULL AND verified_at <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))`
+    );
+    const result = await sendEmailVerification(pool, email);
+    response.json({
+      ok: true,
+      verified: result.verified,
+      message: 'If this address can be used, a verification code has been sent.'
+    });
+  }));
+
+  app.post('/api/auth/email-verification/verify', route(async (request, response) => {
+    const email = validateInstitutionalEmail(request.body?.email);
+    const code = String(request.body?.code || '').trim();
+    response.json({ ok: true, ...(await verifyEmailCode(pool, email, code)) });
+  }));
+
   app.post('/api/auth/register', route(async (request, response) => {
     const registration = validateRegistration(request.body || {});
-    const [offices] = await pool.execute(
-      'SELECT id FROM offices WHERE name = ? AND is_active = 1 LIMIT 1',
-      [registration.office]
-    );
-    if (!offices[0]) throw new ApiError(400, 'Choose a valid active office.');
-    const passwordHash = await bcrypt.hash(registration.password, 12);
-    const [result] = await pool.execute(
-      `INSERT INTO users
-        (username, password_hash, role, first_name, middle_name, surname, employee_id,
-         position, office_id, email, must_change_password, is_active)
-       VALUES (?, ?, 'end-user', ?, ?, ?, ?, ?, ?, ?, 0, 1)`,
-      [
-        registration.username, passwordHash, registration.firstName, registration.middleName || null,
-        registration.surname, registration.employeeId, registration.position, offices[0].id, registration.email
-      ]
-    );
-    response.status(201).json({ ok: true, account: await fetchAccountById(pool, result.insertId) });
+    const accountId = await withTransaction(pool, async connection => {
+      const [verifications] = await connection.execute(
+        `SELECT email FROM email_verifications
+          WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+          FOR UPDATE`,
+        [registration.email]
+      );
+      if (!verifications[0]) {
+        throw new ApiError(400, 'Verify your @cbsua.edu.ph email address before creating the account.');
+      }
+      const [offices] = await connection.execute(
+        'SELECT id FROM offices WHERE name = ? AND is_active = 1 LIMIT 1',
+        [registration.office]
+      );
+      if (!offices[0]) throw new ApiError(400, 'Choose a valid active office.');
+      const passwordHash = await bcrypt.hash(registration.password, 12);
+      const [result] = await connection.execute(
+        `INSERT INTO users
+          (username, password_hash, role, first_name, middle_name, surname, employee_id,
+           position, office_id, email, must_change_password, is_active)
+         VALUES (?, ?, 'end-user', ?, ?, ?, ?, ?, ?, ?, 0, 1)`,
+        [
+          registration.username, passwordHash, registration.firstName, registration.middleName || null,
+          registration.surname, registration.employeeId, registration.position, offices[0].id, registration.email
+        ]
+      );
+      await connection.execute('DELETE FROM email_verifications WHERE email = ?', [registration.email]);
+      return result.insertId;
+    });
+    response.status(201).json({ ok: true, account: await fetchAccountById(pool, accountId) });
   }));
 
   app.get('/api/accounts/find', authenticated, requireRoles('admin', 'staff'), route(async (request, response) => {

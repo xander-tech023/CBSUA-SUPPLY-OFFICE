@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Receive Stock — CBSUA Supply IMS</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
-  <script type="module" src="../Javascript/form-validation.js"></script>
-  <script type="module" src="../Javascript/receive-stock.js"></script>
+  <script type="module" src="../Javascript/form-validation.ts"></script>
+  <script type="module" src="../Javascript/receive-stock.ts"></script>
 
 </head>
 <body class="font-sans bg-gray-50 min-h-screen">
@@ -81,13 +81,17 @@
           <p class="text-sm text-cbsua-muted mb-4">Draft receiving entry — Inventory balance changes until saved.</p>
           
           <form id="receiveForm" class="space-y-4">
+            <div>
+              <label class="block font-medium mb-2" for="receiveReference">Receiving entry ID</label>
+              <input id="receiveReference" type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-50" readonly />
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label class="block font-medium mb-2">Supplier ID / name *</label>
+                <label class="block font-medium mb-2">Supplier *</label>
                 <select id="receiveSupplier" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-                  <option selected>SUP-001 — Bicol Office Depot</option>
-                  <option>SUP-002 — Sipocot Print Supply</option>
-                  <option>SUP-003 — Camarines Essentials</option>
+                  <option selected>Bicol Office Depot</option>
+                  <option>Sipocot Print Supply</option>
+                  <option>Camarines Essentials</option>
                 </select>
               </div>
               <div>
@@ -186,11 +190,11 @@
             <div class="space-y-2 text-sm text-white-800">
               <div class="flex justify-between">
                 <span>Entry reference</span>
-                <span>RCV-2026-028</span>
+                <span id="receiptReference">—</span>
               </div>
               <div class="flex justify-between">
                 <span>Supplier</span>
-                <span>SUP-001</span>
+                <span>Bicol Office Depot</span>
               </div>
               <div class="flex justify-between">
                 <span>Handling staff</span>

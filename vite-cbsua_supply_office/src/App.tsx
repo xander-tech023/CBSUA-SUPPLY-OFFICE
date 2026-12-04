@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
 import loginDocument from './html/index.html?raw'
 import logo from './Image/logo.png'
-import { initializeLogin } from './Javascript/login.js'
 import './CSS/style.css'
-import './Javascript/accounts.js'
-import './Javascript/records.js'
-import './Javascript/script.js'
+
+type LoginModule = { initializeLogin?: () => void };
+const legacyModules = import.meta.glob<LoginModule>(
+  './Javascript/{accounts,records,script,login}.ts',
+  { eager: true }
+);
 
 const loginMarkup = new DOMParser()
   .parseFromString(loginDocument, 'text/html')
@@ -13,7 +15,11 @@ const loginMarkup = new DOMParser()
 
 function App() {
   useEffect(() => {
-    initializeLogin()
+    const login = legacyModules['./Javascript/login.ts'];
+    if (!login?.initializeLogin) {
+      throw new Error('The login module could not be loaded.');
+    }
+    login.initializeLogin()
   }, [])
 
   return (

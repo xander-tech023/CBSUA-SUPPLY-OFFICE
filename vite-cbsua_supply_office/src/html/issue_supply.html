@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Issue Supplies — CBSUA Supply IMS</title>
-  <script type="module" src="../Javascript/records.js"></script>
-  <script type="module" src="../Javascript/accounts.js"></script>
+  <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/accounts.ts"></script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script type="module" src="../Javascript/react-loader.js"></script>
-  <script type="module" src="../Javascript/script.js"></script>
+  <script type="module" src="../Javascript/react-loader.ts"></script>
+  <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
-  <script type="module" src="../Javascript/form-validation.js"></script>
+  <script type="module" src="../Javascript/form-validation.ts"></script>
   <script type="module" src="../../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script type="module" src="../Javascript/issue-supply.js"></script>
+  <script type="module" src="../Javascript/issue-supply.ts"></script>
 
 </head>
 <body class="font-sans bg-gray-50 min-h-screen">
@@ -81,8 +81,8 @@
         <div class="flex justify-between items-start mb-4">
           <div>
             <span class="text-cbsua-primary font-medium">Approved · Ready to issue</span>
-            <h5 class="font-bold mt-1">REQ-2026-10-042 — Bond paper, letter</h5>
-            <p class="text-sm text-cbsua-muted">Approved by RENJENE DS. RIVERA · 16 Oct 2026 · Requested 30 reams</p>
+            <h5 class="font-bold mt-1">Loading approved requests...</h5>
+            <p class="text-sm text-cbsua-muted">Request information will appear after database records load.</p>
           </div>
           <div class="flex flex-wrap justify-end gap-2">
             <button type="button" data-issue-document="form" class="px-3 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50" disabled>Print official form</button>
@@ -151,7 +151,7 @@
             </div>
             <div>
               <label class="block font-medium mb-2">Remarks</label>
-              <textarea class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Optional notes about this issuance">For enrollment forms and departmental use.</textarea>
+              <textarea class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Optional notes about this issuance"></textarea>
             </div>
             <div class="bg-cbsua-light p-4 rounded-lg">
               <p class="font-medium text-sm mb-2"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8] inline-block" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 2.82 17.35A2 2 0 0 0 4.53 20h14.94a2 2 0 0 0 1.71-2.65L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke-linecap="round" stroke-linejoin="round"/></svg> Approval is mandatory</p>
@@ -173,22 +173,22 @@
             <div class="space-y-3 text-sm">
               <div class="flex justify-between">
                 <span class="text-cbsua-muted">Current stock</span>
-                <span class="font-medium">240 reams</span>
+                <span class="font-medium">—</span>
               </div>
               <div class="flex justify-between">
                 <span class="text-cbsua-muted">Quantity to issue</span>
-                <span class="font-medium text-red-600">−30 reams</span>
+                <span class="font-medium text-red-600">—</span>
               </div>
               <div class="border-t border-cbsua-border pt-2 flex justify-between">
                 <span class="font-medium">New stock</span>
-                <span class="font-bold text-cbsua-primary">210 reams</span>
+                <span class="font-bold text-cbsua-primary">—</span>
               </div>
               <div class="flex justify-between text-xs">
                 <span class="text-cbsua-muted">Minimum stock</span>
-                <span>50 reams</span>
+                <span>—</span>
               </div>
               <div class="mt-2 p-2 bg-green-50 text-green-700 rounded text-sm font-medium">
-                ✓ Sufficient stock
+                Select an approved request to preview stock.
               </div>
             </div>
           </div>

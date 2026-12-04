@@ -1,170 +1,26 @@
-(() => {
-  interface ClassificationDetails {
-    fundCluster?: string;
-    unitCost?: number | string | null;
-    usefulLifeYears?: number | string | null;
-    estimatedUsefulLifeYears?: number | string | null;
-    supplier?: string;
-    deliveryReceiptDate?: string;
-    purchaseOrderNumber?: string;
-    purchaseOrderDate?: string;
-    iarNumber?: string;
-    iarDate?: string;
-    amount?: number | string | null;
-    estimatedAmount?: number | string | null;
-    estimatedUnitCost?: number | string | null;
-    specifications?: string;
-    propertyNumber?: string;
-    dateAcquired?: string;
-  }
+import inventoryCustodianSlipUrl from '../Forms/ICS.pdf?url'
+import propertyAcknowledgmentReceiptUrl from '../Forms/PAR.pdf?url'
+import requisitionAndIssueSlipUrl from '../Forms/Requisition_and_Issue_Slip.pdf?url'
+import logoUrl from '../Image/logo.png'
 
-  interface RequestRecord {
-    id: string;
-    itemId: string;
-    office: string;
-    recipient: string;
-    employeeId?: string;
-    requesterId?: string | number | null;
-    status: string;
-    quantity: number | string;
-    documentType?: string;
-    supplyClassification?: string;
-    date?: string;
-    createdAt?: string;
-    reviewedAt?: string;
-    reviewedBy?: string;
-    remarks?: string;
-    classificationDetails?: ClassificationDetails;
-  }
+window.IMS.pageFeatures.push(() => {
+  const { getLocalRecords, getRemainingRequestQuantity, showToast } = window.IMS;
+  const form = document.getElementById('issueForm');
+  if (!form) return;
 
-  interface InventoryItem {
-    id: string;
-    name: string;
-    description?: string;
-    quantity: number;
-    unit: string;
-    minimum: number;
-    unitCost?: number | string | null;
-    supplier?: string;
-    propertyNumber?: string;
-    dateAcquired?: string;
-  }
-
-  interface IssuanceRecord {
-    id: string;
-    requestId: string;
-    itemId: string;
-    quantity: number;
-    date: string;
-    createdAt?: string;
-    recipientEmployeeId?: string;
-    handledBy?: string;
-  }
-
-  interface PublicProfile {
-    id?: string | number;
-    name?: string;
-    title?: string;
-    role?: string;
-  }
-
-  type PdfColor = object;
-
-  interface PdfFont {
-    widthOfTextAtSize(text: string, size: number): number;
-  }
-
-  interface PdfPage {
-    drawText(text: string, options: {
-      x: number;
-      y: number;
-      size: number;
-      font: PdfFont;
-      color: PdfColor;
-    }): void;
-    drawRectangle(options: {
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-      color: PdfColor;
-    }): void;
-  }
-
-  interface PdfDocument {
-    getPages(): PdfPage[];
-    getPageCount(): number;
-    embedFont(font: unknown): Promise<PdfFont>;
-    save(): Promise<Uint8Array>;
-  }
-
-  interface PdfLibrary {
-    PDFDocument: { load(bytes: ArrayBuffer): Promise<PdfDocument> };
-    StandardFonts: { TimesRoman: unknown };
-    rgb(red: number, green: number, blue: number): PdfColor;
-  }
-
-  interface RequisitionPrintOptions {
-    request: RequestRecord;
-    item: InventoryItem;
-    quantity: number;
-    requestedQuantity: number;
-    issueDate: string;
-    reference: string;
-    requestedBy: string;
-    approvedBy: string;
-    supplyOfficeHead: PublicProfile;
-    remarks: string;
-  }
-
-  interface InventoryPrintOptions {
-    type: 'ICS' | 'PAR';
-    request: RequestRecord;
-    item: InventoryItem;
-    quantity: number;
-    issueDate: string;
-    reference: string;
-    requestedBy: string;
-    requestingAccount: PublicProfile | null;
-    supplyOfficeHead: PublicProfile;
-  }
-
-  interface IssueIMS {
-    pageFeatures: Array<() => void>;
-    currentUser: { name: string; title: string };
-    getLocalRecords(resource: 'requests'): RequestRecord[];
-    getLocalRecords(resource: 'items'): InventoryItem[];
-    getLocalRecords(resource: 'issuances'): IssuanceRecord[];
-    getRemainingRequestQuantity(request: RequestRecord): number;
-    nextRecordId(resource: string, prefix: string, initialValue: number): string;
-    showToast(message: string): void;
-    accounts: {
-      findAccountById(id: string | number): PublicProfile | null;
-      findEndUserByName(name: string, office: string): PublicProfile | null;
-      getSupplyOfficeHead(): PublicProfile | null;
-    };
-  }
-
-  const browser = window as Window & { IMS?: IssueIMS; PDFLib?: PdfLibrary };
-  browser.IMS!.pageFeatures.push(() => {
-  const { getLocalRecords, getRemainingRequestQuantity, showToast } = browser.IMS!;
-  const formElement = document.getElementById('issueForm') as HTMLFormElement | null;
-  if (!formElement) return;
-  const form = formElement;
-
-  const requestSelect = form.querySelector<HTMLSelectElement>('#issueRequest')!;
-  const quantityInput = form.querySelector<HTMLInputElement>('#issueQuantity')!;
-  const itemInput = form.querySelector<HTMLInputElement>('#issueItem')!;
-  const itemIdInput = form.querySelector<HTMLInputElement>('#issueItemId')!;
-  const requestedInput = form.querySelector<HTMLInputElement>('#issueRequested')!;
-  const officeInput = form.querySelector<HTMLInputElement>('#issueOffice')!;
-  const recipientInput = form.querySelector<HTMLInputElement>('#issueRecipient')!;
-  const recipientIdInput = form.querySelector<HTMLInputElement>('#issueRecipientId')!;
-  const issueButton = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const balanceCard = Array.from(document.querySelectorAll('.stat-card'))
-    .find(card => card.querySelector('h5')?.textContent!.trim() === 'Stock after issuance');
-  const balanceRows = Array.from(balanceCard?.querySelectorAll('.flex.justify-between') || []);
-  const stockStatus = balanceCard?.querySelector<HTMLElement>('.bg-green-50');
+  const requestSelect = form.querySelector('#issueRequest');
+  const quantityInput = form.querySelector('#issueQuantity');
+  const itemInput = form.querySelector('#issueItem');
+  const itemIdInput = form.querySelector('#issueItemId');
+  const requestedInput = form.querySelector('#issueRequested');
+  const officeInput = form.querySelector('#issueOffice');
+  const recipientInput = form.querySelector('#issueRecipient');
+  const recipientIdInput = form.querySelector('#issueRecipientId');
+  const issueButton = form.querySelector('button[type="submit"]');
+  const balanceCard = [...document.querySelectorAll('.stat-card')]
+    .find(card => card.querySelector('h5')?.textContent.trim() === 'Stock after issuance');
+  const balanceRows = [...(balanceCard?.querySelectorAll('.flex.justify-between') || [])];
+  const stockStatus = balanceCard?.querySelector('.bg-green-50');
   const audit = {
     reference: document.getElementById('issueReference'),
     request: document.getElementById('issueAuditRequest'),
@@ -173,33 +29,34 @@
     handler: document.getElementById('issueAuditHandler'),
     date: document.getElementById('issueAuditDate')
   };
-  const officialFormButton = document.querySelector<HTMLButtonElement>('[data-issue-document="form"]');
-  const receiptButton = document.querySelector<HTMLButtonElement>('[data-issue-document="receipt"]');
-  const officialFormNames: Record<string, string> = {
+  const officialFormButton = document.querySelector('[data-issue-document="form"]');
+  const assetQrButton = document.querySelector('[data-issue-document="qr"]');
+  const assetQrSelect = document.getElementById('issuedAssetQr');
+  const assetQrSelectLabel = document.getElementById('issuedAssetQrLabel');
+  const officialFormNames = {
     RIS: 'Requisition and Issue Slip',
     ICS: 'Inventory Custodian Slip',
     PAR: 'Property Acknowledgment Receipt'
   };
-  const header = document.querySelector<HTMLElement>('main .border-2');
-  let selectedItem: InventoryItem | null | undefined = null;
-  let selectedRequest: RequestRecord | null | undefined = null;
+  const header = document.querySelector('main .border-2');
+  let selectedItem = null;
+  let selectedRequest = null;
   let lastIssuance = [...getLocalRecords('issuances')]
-    .sort((left, right) => new Date(right.createdAt as string).getTime() - new Date(left.createdAt as string).getTime())[0] || null;
+    .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))[0] || null;
   const printDocument = document.createElement('article');
   printDocument.id = 'imsPrintDocument';
   printDocument.className = 'ims-print-document';
   printDocument.hidden = true;
   document.body.append(printDocument);
-  if (receiptButton) receiptButton.disabled = !lastIssuance;
+  refreshAssetQrOptions(true);
   const today = new Date();
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-  form.querySelector<HTMLInputElement>('#issueDate')!.value = today.toISOString().slice(0, 10);
-  form.querySelector<HTMLInputElement>('#issueHandler')!.value = `${browser.IMS!.currentUser.name} — ${browser.IMS!.currentUser.title}`;
+  form.querySelector('#issueDate').value = today.toISOString().slice(0, 10);
+  form.querySelector('#issueHandler').value = `${window.IMS.currentUser.name} — ${window.IMS.currentUser.title}`;
 
-  function updatePreview(resetQuantity = false): void {
+  function updatePreview(resetQuantity = false) {
     selectedRequest = getLocalRecords('requests').find(request => request.id === requestSelect.value);
-    const request = selectedRequest;
-    selectedItem = request && getLocalRecords('items').find(item => item.id === request.itemId);
+    selectedItem = selectedRequest && getLocalRecords('items').find(item => item.id === selectedRequest.itemId);
     const documentType = selectedRequest?.documentType || 'RIS';
     if (officialFormButton) {
       officialFormButton.textContent = `Print ${documentType} — ${officialFormNames[documentType] || 'official form'}`;
@@ -216,8 +73,8 @@
       quantityInput.removeAttribute('max');
       issueButton.disabled = true;
       if (header) {
-        header.querySelector('span')!.textContent = 'No approved requests';
-        header.querySelector('h5')!.textContent = 'No approved request selected';
+        header.querySelector('span').textContent = 'No approved requests';
+        header.querySelector('h5').textContent = 'No approved request selected';
         const details = header.querySelector('p');
         if (details) details.textContent = 'Approve a request before recording an issuance.';
       }
@@ -238,14 +95,16 @@
     officeInput.value = selectedRequest.office;
     recipientInput.value = selectedRequest.recipient;
     recipientIdInput.value = selectedRequest.employeeId || 'Not recorded for this request';
-    if (audit.reference) audit.reference.textContent = browser.IMS!.nextRecordId('issuances', 'ISS-2026-', 20);
+    if (audit.reference) {
+      audit.reference.textContent = window.IMS.nextRecordId(
+        'issuances', `ISS-${new Date().getFullYear()}-`, 0
+      );
+    }
     if (audit.request) audit.request.textContent = selectedRequest.id;
-    if (audit.recipient) audit.recipient.textContent = selectedRequest.employeeId
-      ? `${selectedRequest.recipient} · ${selectedRequest.employeeId}`
-      : selectedRequest.recipient;
+    if (audit.recipient) audit.recipient.textContent = selectedRequest.recipient;
     if (audit.office) audit.office.textContent = selectedRequest.office;
-    if (audit.handler) audit.handler.textContent = browser.IMS!.currentUser.name;
-    if (audit.date) audit.date.textContent = form.querySelector<HTMLInputElement>('#issueDate')!.value;
+    if (audit.handler) audit.handler.textContent = window.IMS.currentUser.name;
+    if (audit.date) audit.date.textContent = form.querySelector('#issueDate').value;
     if (resetQuantity || !quantityInput.value) {
       quantityInput.value = maximumIssue > 0 ? String(maximumIssue) : '';
     }
@@ -253,8 +112,8 @@
     const quantity = Number(quantityInput.value) || 0;
     issueButton.disabled = quantity <= 0 || quantity > maximumIssue;
     if (header) {
-      header.querySelector('span')!.textContent = 'Approved · Ready to issue';
-      header.querySelector('h5')!.textContent = `${selectedRequest.id} — ${selectedItem.name}`;
+      header.querySelector('span').textContent = 'Approved · Ready to issue';
+      header.querySelector('h5').textContent = `${selectedRequest.id} — ${selectedItem.name}`;
       const details = header.querySelector('p');
       if (details) details.textContent = `${selectedRequest.documentType || 'RIS'} · Approved by ${selectedRequest.reviewedBy || 'Supply Office'} · ${selectedRequest.date} · Remaining ${remaining} ${selectedItem.unit}`;
     }
@@ -262,11 +121,10 @@
     const currentBalance = selectedItem.quantity;
     const issueQuantity = Number(quantityInput.value) || 0;
     const newBalance = currentBalance - issueQuantity;
-    const currentItem = selectedItem;
-    const values = [currentBalance, `−${issueQuantity}`, newBalance, currentItem.minimum];
+    const values = [currentBalance, `−${issueQuantity}`, newBalance, selectedItem.minimum];
     values.forEach((value, index) => {
       const output = balanceRows[index]?.querySelector('span:last-child');
-      if (output) output.textContent = `${value} ${currentItem.unit}`;
+      if (output) output.textContent = `${value} ${selectedItem.unit}`;
     });
     if (stockStatus) {
       stockStatus.textContent = issueQuantity > 0 && issueQuantity <= currentBalance
@@ -279,11 +137,11 @@
     }
   }
 
-  function refreshRequests(): void {
+  function refreshRequests() {
     const currentDate = new Date();
     currentDate.setMinutes(currentDate.getMinutes() - currentDate.getTimezoneOffset());
-    form.querySelector<HTMLInputElement>('#issueDate')!.value = currentDate.toISOString().slice(0, 10);
-    form.querySelector<HTMLInputElement>('#issueHandler')!.value = `${browser.IMS!.currentUser.name} — ${browser.IMS!.currentUser.title}`;
+    form.querySelector('#issueDate').value = currentDate.toISOString().slice(0, 10);
+    form.querySelector('#issueHandler').value = `${window.IMS.currentUser.name} — ${window.IMS.currentUser.title}`;
     const requestedId = new URLSearchParams(location.search).get('request');
     const requests = getLocalRecords('requests')
       .filter(request => request.status === 'Approved' && getLocalRecords('items').some(item => item.id === request.itemId));
@@ -292,7 +150,7 @@
       const item = getLocalRecords('items').find(entry => entry.id === request.itemId);
       const option = document.createElement('option');
       option.value = request.id;
-      option.textContent = `${request.id} · ${request.documentType || 'RIS'} · ${item!.name} · ${request.quantity}`;
+      option.textContent = `${request.id} · ${request.documentType || 'RIS'} · ${item.name} · ${request.quantity}`;
       requestSelect.append(option);
     });
     if (!requests.length) {
@@ -303,24 +161,137 @@
       showToast('There are no approved requests ready to issue.');
     } else {
       requestSelect.value = requests.some(request => request.id === requestedId)
-        ? requestedId!
+        ? requestedId
         : requests[0].id;
     }
     updatePreview(true);
   }
 
-  function makeTextElement(
-    tag: keyof HTMLElementTagNameMap,
-    className: string,
-    text: string | number | null | undefined
-  ): HTMLElement {
+  function getIssuedAssetQrRecords() {
+    const requests = new Map(getLocalRecords('requests').map(request => [request.id, request]));
+    const items = new Map(getLocalRecords('items').map(item => [item.id, item]));
+    return getLocalRecords('issuances').map(issuance => {
+      const request = requests.get(issuance.requestId);
+      const item = items.get(issuance.itemId);
+      const documentType = String(request?.documentType || '').toUpperCase();
+      if (!request || !item || !['ICS', 'PAR'].includes(documentType)) return null;
+      const classification = String(request.supplyClassification || '').trim().toLowerCase().replace(/\s+/g, '-');
+      if ((documentType === 'ICS' && classification !== 'semi-expendable')
+        || (documentType === 'PAR' && classification !== 'fixed-asset')) return null;
+
+      const details = request.classificationDetails || {};
+      const specifications = [...new Set([details.specifications, item.description]
+        .map(value => String(value || '').trim()).filter(Boolean))].join('\n');
+      return {
+        documentType,
+        classification: request.supplyClassification || (documentType === 'ICS' ? 'Semi-Expendable' : 'Fixed Asset'),
+        itemCode: item.id,
+        itemName: item.name,
+        description: item.description || '',
+        specifications,
+        quantity: issuance.quantity,
+        unit: item.unit || '',
+        propertyNumber: details.propertyNumber || item.propertyNumber || '',
+        estimatedUsefulLifeYears: details.estimatedUsefulLifeYears || details.usefulLifeYears || '',
+        dateAcquired: details.dateAcquired || item.dateAcquired || '',
+        amount: details.amount ?? '',
+        unitCost: details.unitCost ?? details.estimatedUnitCost ?? '',
+        supplier: details.supplier || item.supplier || '',
+        deliveryReceiptDate: details.deliveryReceiptDate || '',
+        purchaseOrderNumber: details.purchaseOrderNumber || '',
+        purchaseOrderDate: details.purchaseOrderDate || '',
+        iarNumber: details.iarNumber || '',
+        iarDate: details.iarDate || '',
+        fundCluster: details.fundCluster || '',
+        issuedOn: issuance.date || request.date || '',
+        issuanceReference: issuance.id
+      };
+    }).filter(Boolean);
+  }
+
+  function refreshAssetQrOptions(preferLatest = false) {
+    if (!assetQrSelect || !assetQrButton) return;
+    const records = getIssuedAssetQrRecords();
+    const previousValue = assetQrSelect.value;
+    assetQrSelect.replaceChildren();
+    records.forEach(asset => {
+      const option = document.createElement('option');
+      option.value = asset.issuanceReference;
+      option.textContent = `${asset.documentType} · ${asset.itemName} (${asset.itemCode}) · ${asset.issuanceReference}`;
+      assetQrSelect.append(option);
+    });
+    const preferredValue = preferLatest ? lastIssuance?.id : previousValue;
+    if (records.length) {
+      assetQrSelect.value = records.some(asset => asset.issuanceReference === preferredValue)
+        ? preferredValue
+        : records[0].issuanceReference;
+    }
+    if (assetQrSelectLabel) assetQrSelectLabel.hidden = records.length < 2;
+    assetQrButton.hidden = records.length === 0;
+    assetQrButton.disabled = records.length === 0;
+  }
+
+  async function exportAssetQrCodes() {
+    const records = getIssuedAssetQrRecords();
+    const asset = records.find(record => record.issuanceReference === assetQrSelect?.value);
+    if (!asset) {
+      showToast('Select an issued Semi-expendable or Fixed Asset item to export its QR code.');
+      return;
+    }
+    if (!window.QRCode) throw new Error('The QR code generator did not load. Check your internet connection and reload.');
+
+    const response = await fetch('/api/scanner-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appUrl: location.origin, asset })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Scanner API returned ${response.status}.`);
+
+    printDocument.replaceChildren();
+    printDocument.className = 'ims-print-document ims-print-asset-document';
+    const label = makeTextElement('section', 'ims-print-asset-label', '');
+    const heading = makeTextElement('header', 'ims-print-asset-heading', '');
+    heading.append(
+      makeTextElement('p', '', `${asset.documentType} · ${asset.classification}`),
+      makeTextElement('h2', '', asset.itemName),
+      makeTextElement('p', '', `${asset.itemCode} · ${asset.issuanceReference}`)
+    );
+    const qr = makeTextElement('div', 'ims-print-asset-qr', '');
+    qr.setAttribute('aria-label', `QR code for ${asset.itemName}`);
+    new window.QRCode(qr, {
+      text: result.url,
+      width: 240,
+      height: 240,
+      correctLevel: window.QRCode.CorrectLevel.M
+    });
+    const info = makeTextElement('p', 'ims-print-asset-info', [
+      asset.propertyNumber && `Property No.: ${asset.propertyNumber}`,
+      asset.quantity && `Quantity: ${asset.quantity} ${asset.unit}`.trim(),
+      asset.issuedOn && `Issued: ${asset.issuedOn}`
+    ].filter(Boolean).join(' · '));
+    label.append(heading, qr, info);
+    printDocument.append(label);
+
+    const originalTitle = document.title;
+    document.title = 'CBSUA-Asset-QR-Codes';
+    printDocument.hidden = false;
+    window.addEventListener('afterprint', () => {
+      printDocument.hidden = true;
+      printDocument.className = 'ims-print-document';
+      document.title = originalTitle;
+    }, { once: true });
+    window.print();
+  }
+
+  function makeTextElement(tag, className, text) {
     const element = document.createElement(tag);
     if (className) element.className = className;
-    element.textContent = text as string | null;
+    element.textContent = text;
     return element;
   }
 
-  function formatDocumentDate(value: string | undefined): string {
+  function formatDocumentDate(value) {
     if (!value) return '—';
     const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
       ? new Date(`${value}T00:00:00`)
@@ -330,17 +301,9 @@
     }).format(date);
   }
 
-  function createPdfTextHelpers(
-    page: PdfPage,
-    font: PdfFont,
-    rgb: PdfLibrary['rgb']
-  ): {
-    fitText: (value: unknown, x: number, y: number, width: number, size?: number, minSize?: number) => void;
-    fitCellText: (value: unknown, left: number, right: number, y: number, size?: number) => void;
-    drawLinedValue: (value: unknown, x: number, y: number, width: number, size?: number) => void;
-  } {
+  function createPdfTextHelpers(page, font, rgb) {
     const ink = rgb(0, 0, 0);
-    const fitText = (value: unknown, x: number, y: number, width: number, size = 8, minSize = 5): void => {
+    const fitText = (value, x, y, width, size = 8, minSize = 5) => {
       let text = String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim();
       if (!text) return;
       let fontSize = size;
@@ -356,7 +319,7 @@
       }
       page.drawText(text, { x, y, size: fontSize, font, color: ink });
     };
-    const fitCellText = (value: unknown, left: number, right: number, y: number, size = 7): void => {
+    const fitCellText = (value, left, right, y, size = 7) => {
       const text = String(value ?? '').trim();
       if (!text) return;
       const width = right - left - 6;
@@ -367,7 +330,7 @@
       const textWidth = Math.min(font.widthOfTextAtSize(text, fontSize), width);
       fitText(text, left + 3 + (width - textWidth) / 2, y, width, fontSize);
     };
-    const drawLinedValue = (value: unknown, x: number, y: number, width: number, size = 8): void => {
+    const drawLinedValue = (value, x, y, width, size = 8) => {
       if (!String(value ?? '').trim()) return;
       page.drawRectangle({
         x, y: y - 2, width, height: 13,
@@ -381,7 +344,7 @@
   async function printRequisitionIssueSlip({
     request, item, quantity, requestedQuantity, issueDate, reference,
     requestedBy, approvedBy, supplyOfficeHead, remarks
-  }: RequisitionPrintOptions): Promise<void> {
+  }) {
     const printWindow = window.open('about:blank', '_blank');
     if (!printWindow) {
       showToast('Allow pop-ups to open and print the Requisition and Issue Slip.');
@@ -390,22 +353,22 @@
 
     printWindow.document.title = `CBSUA-Requisition-and-Issue-Slip-${reference}`;
     printWindow.document.body.textContent = 'Preparing the Requisition and Issue Slip...';
-    let pdfUrl: string | undefined;
+    let pdfUrl;
     try {
       if (window.location.protocol === 'file:') {
         throw new Error('Open this app through its local web server instead of opening the HTML file directly so the supplied PDF can be read.');
       }
-      if (!browser.PDFLib) {
+      if (!window.PDFLib) {
         throw new Error('The PDF form library did not load. Run npm install and reload this page.');
       }
 
-      const templateUrl = new URL('../Forms/Requisition_and_Issue_Slip.pdf', window.location.href);
+      const templateUrl = new URL(requisitionAndIssueSlipUrl, window.location.href);
       const response = await fetch(templateUrl);
       if (!response.ok) {
         throw new Error(`Could not load the supplied RIS form (HTTP ${response.status}).`);
       }
 
-      const { PDFDocument, StandardFonts, rgb } = browser.PDFLib!;
+      const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
       const pdfDocument = await PDFDocument.load(await response.arrayBuffer());
       const page = pdfDocument.getPages()[0];
       if (!page || pdfDocument.getPageCount() !== 1) {
@@ -469,10 +432,10 @@
       const requestedDate = formatDocumentDate(request.date || request.createdAt);
       const approvedDate = formatDocumentDate(request.reviewedAt || issueDate);
       const issuedDate = formatDocumentDate(issueDate);
-      const signatureNames: Array<[string, number, number, number]> = [
+      const signatureNames = [
         [requestedBy, 109, 292.27, 180],
         [approvedBy, 337, 292.27, 181],
-        [supplyOfficeHead.name!, 110, 209.45, 180],
+        [supplyOfficeHead.name, 110, 209.45, 180],
         [requestedBy, 337, 209.45, 181]
       ];
       signatureNames.forEach(([name, x, y, width]) => fitText(name, x, y, width, 9, 4.5));
@@ -489,7 +452,7 @@
       }
 
       const bytes = await pdfDocument.save();
-      pdfUrl = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }));
+      pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       printWindow.location.href = pdfUrl;
       printWindow.addEventListener('load', () => {
         window.setTimeout(() => {
@@ -498,12 +461,12 @@
             printWindow.focus();
             printWindow.print();
           } catch (error) {
-            showToast(`The filled PDF is open, but printing could not start: ${(error as Error).message}`);
+            showToast(`The filled PDF is open, but printing could not start: ${error.message}`);
           }
         }, 800);
       }, { once: true });
 
-      let closeMonitor: number | undefined;
+      let closeMonitor;
       const cleanup = () => {
         if (pdfUrl) URL.revokeObjectURL(pdfUrl);
         if (closeMonitor) window.clearInterval(closeMonitor);
@@ -522,13 +485,13 @@
   async function printInventoryTemplate({
     type, request, item, quantity, issueDate, reference,
     requestedBy, requestingAccount, supplyOfficeHead
-  }: InventoryPrintOptions): Promise<void> {
-    const templateNames: Record<'ICS' | 'PAR', string> = {
-      ICS: 'ICS.pdf',
-      PAR: 'PAR.pdf'
+  }) {
+    const templateUrls = {
+      ICS: inventoryCustodianSlipUrl,
+      PAR: propertyAcknowledgmentReceiptUrl
     };
-    const templateName = templateNames[type];
-    if (!templateName) throw new Error('The selected request has no supported inventory form.');
+    const templateUrlPath = templateUrls[type];
+    if (!templateUrlPath) throw new Error('The selected request has no supported inventory form.');
 
     const printWindow = window.open('about:blank', '_blank');
     if (!printWindow) {
@@ -542,17 +505,17 @@
       if (window.location.protocol === 'file:') {
         throw new Error('Open this app through its local web server instead of opening the HTML file directly so the supplied PDF can be read.');
       }
-      if (!browser.PDFLib) {
+      if (!window.PDFLib) {
         throw new Error('The PDF form library did not load. Run npm install and reload this page.');
       }
 
-      const templateUrl = new URL(`../Forms/${templateName}`, window.location.href);
+      const templateUrl = new URL(templateUrlPath, window.location.href);
       const response = await fetch(templateUrl);
       if (!response.ok) {
         throw new Error(`Could not load the supplied ${type} form (HTTP ${response.status}).`);
       }
 
-      const { PDFDocument, StandardFonts, rgb } = browser.PDFLib!;
+      const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
       const pdfDocument = await PDFDocument.load(await response.arrayBuffer());
       const page = pdfDocument.getPages()[0];
       if (!page || pdfDocument.getPageCount() !== 1) {
@@ -562,12 +525,12 @@
       const font = await pdfDocument.embedFont(StandardFonts.TimesRoman);
       const { fitText, fitCellText, drawLinedValue } = createPdfTextHelpers(page, font, rgb);
       const details = request.classificationDetails || {};
-      const formattedDate = (value: string | undefined): string => value ? formatDocumentDate(value) : '';
+      const formattedDate = value => value ? formatDocumentDate(value) : '';
 
       if (type === 'ICS') {
         const unitCostValue = details.unitCost ?? item.unitCost;
         const parsedUnitCost = unitCostValue === undefined ? null : Number(unitCostValue);
-        const unitCost = parsedUnitCost !== null && Number.isFinite(parsedUnitCost) && parsedUnitCost >= 0 ? parsedUnitCost : null;
+        const unitCost = Number.isFinite(parsedUnitCost) && parsedUnitCost >= 0 ? parsedUnitCost : null;
         const totalCost = unitCost === null ? null : unitCost * quantity;
         const usefulLife = details.estimatedUsefulLifeYears ?? details.usefulLifeYears;
         const description = [item.name, item.description].filter(Boolean).join(' — ');
@@ -606,9 +569,9 @@
         const parsedUnitCost = unitCostValue === undefined || unitCostValue === null
           ? null
           : Number(unitCostValue);
-        const amount = parsedAmount !== null && Number.isFinite(parsedAmount) && parsedAmount >= 0
+        const amount = Number.isFinite(parsedAmount) && parsedAmount >= 0
           ? parsedAmount
-          : parsedUnitCost !== null && Number.isFinite(parsedUnitCost) && parsedUnitCost >= 0
+          : Number.isFinite(parsedUnitCost) && parsedUnitCost >= 0
             ? parsedUnitCost * quantity
             : null;
         const description = [item.name, details.specifications || item.description]
@@ -636,7 +599,7 @@
       }
 
       const bytes = await pdfDocument.save();
-      const pdfUrl = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }));
+      const pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
       printWindow.location.href = pdfUrl;
       printWindow.addEventListener('load', () => {
         window.setTimeout(() => {
@@ -645,7 +608,7 @@
             printWindow.focus();
             printWindow.print();
           } catch (error) {
-            showToast(`The filled ${type} form is open, but printing could not start: ${(error as Error).message}`);
+            showToast(`The filled ${type} form is open, but printing could not start: ${error.message}`);
           }
         }, 800);
       }, { once: true });
@@ -662,26 +625,26 @@
     }
   }
 
-  async function printSupplyDocument(type: string | undefined): Promise<void> {
+  async function printSupplyDocument(type) {
     if (type !== 'receipt' && type !== 'form' && type !== 'ris') {
       showToast('This document type cannot be printed.');
       return;
     }
 
-    let request: RequestRecord | null | undefined = null;
-    let item: InventoryItem | null | undefined = null;
-    let issuance: IssuanceRecord | null = null;
-    let quantity = 0;
-    let issueDate = '';
-    let reference = '';
-    let requestingAccount: PublicProfile | null = null;
+    let request;
+    let item;
+    let issuance = null;
+    let quantity;
+    let issueDate;
+    let reference;
+    let requestingAccount = null;
     let requestedBy = '';
     let approvedBy = '';
-    let supplyOfficeHead: PublicProfile | null = null;
+    let supplyOfficeHead = null;
     if (type === 'receipt') {
       issuance = lastIssuance;
-      request = issuance && getLocalRecords('requests').find(entry => entry.id === issuance!.requestId);
-      item = issuance && getLocalRecords('items').find(entry => entry.id === issuance!.itemId);
+      request = issuance && getLocalRecords('requests').find(entry => entry.id === issuance.requestId);
+      item = issuance && getLocalRecords('items').find(entry => entry.id === issuance.itemId);
       if (!issuance || !request || !item) {
         showToast('Record an issuance before exporting a receipt.');
         return;
@@ -693,7 +656,7 @@
       request = selectedRequest;
       item = selectedItem;
       quantity = Number(quantityInput.value);
-      const remaining = request ? getRemainingRequestQuantity(request) : 0;
+      const remaining = request && getRemainingRequestQuantity(request);
       if (!request || request.status !== 'Approved' || !item) {
         showToast('Select an approved request before printing the Requisition and Issue Slip.');
         return;
@@ -703,60 +666,60 @@
         return;
       }
       const requesterById = request.requesterId
-        ? browser.IMS!.accounts.findAccountById(request.requesterId)
+        ? await window.IMS.accounts.findAccountById(request.requesterId)
         : null;
       requestingAccount = requesterById?.role === 'end-user'
         ? requesterById
-        : browser.IMS!.accounts.findEndUserByName(request.recipient, request.office);
+        : await window.IMS.accounts.findEndUserByName(request.recipient, request.office);
       requestedBy = requestingAccount?.name || request.recipient || requesterById?.name || '—';
       const requesterIsOfficeHead = requestingAccount?.title && /\bhead\b/i.test(requestingAccount.title);
       approvedBy = requesterIsOfficeHead
         ? requestedBy
         : 'Atty. Engr. Arch. Emerson P. Elopre';
-      supplyOfficeHead = browser.IMS!.accounts.getSupplyOfficeHead();
+      supplyOfficeHead = await window.IMS.accounts.getSupplyOfficeHead();
       if (!supplyOfficeHead?.name) {
         showToast('The Head of Supply Office account is not configured.');
         return;
       }
-      issueDate = form.querySelector<HTMLInputElement>('#issueDate')!.value;
+      issueDate = form.querySelector('#issueDate').value;
       reference = request.id;
     }
 
     if (type === 'form' || type === 'ris') {
-      const documentType = type === 'ris' ? 'RIS' : request!.documentType || 'RIS';
+      const documentType = type === 'ris' ? 'RIS' : request.documentType || 'RIS';
       if (!officialFormNames[documentType]) {
         showToast('This request has an unsupported official form type.');
         return;
       }
-      const requestedQuantity = Number.parseFloat(String(request!.quantity));
+      const requestedQuantity = Number.parseFloat(String(request.quantity));
       if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
         showToast('The approved request does not contain a valid requested quantity.');
         return;
       }
       if (documentType === 'RIS') {
         await printRequisitionIssueSlip({
-          request: request!,
-          item: item!,
+          request,
+          item,
           quantity,
           requestedQuantity,
           issueDate,
           reference,
           requestedBy,
           approvedBy,
-          supplyOfficeHead: supplyOfficeHead!,
+          supplyOfficeHead,
           remarks: form.querySelector('textarea')?.value.trim() || ''
         });
       } else {
         await printInventoryTemplate({
-          type: documentType as 'ICS' | 'PAR',
-          request: request!,
-          item: item!,
+          type: documentType,
+          request,
+          item,
           quantity,
           issueDate,
           reference,
           requestedBy,
           requestingAccount,
-          supplyOfficeHead: supplyOfficeHead!
+          supplyOfficeHead
         });
       }
       return;
@@ -768,7 +731,7 @@
     const masthead = document.createElement('header');
     masthead.className = 'ims-print-masthead';
     const logo = document.createElement('img');
-    logo.src = '../Image/logo.png';
+    logo.src = logoUrl;
     logo.alt = 'CBSUA';
     const school = document.createElement('div');
     school.append(
@@ -781,18 +744,17 @@
 
     const metadata = document.createElement('dl');
     metadata.className = 'ims-print-metadata';
-    const metadataRows: Array<[string, string | number | undefined]> = [
+    [
       ['Document reference', reference],
-      ['Issuance reference', issuance!.id],
-      ['Request reference', request!.id],
+      ['Issuance reference', issuance.id],
+      ['Request reference', request.id],
       ['Date', formatDocumentDate(issueDate)],
-      ['Requesting office', request!.office],
-      ['Recipient', request!.recipient],
-      ['Employee ID', request!.employeeId || issuance!.recipientEmployeeId || '—'],
-      ['Approved by', request!.reviewedBy || 'Supply Office'],
-      ['Released by', issuance!.handledBy || form.querySelector<HTMLInputElement>('#issueHandler')!.value]
-    ];
-    metadataRows.forEach(([label, value]) => {
+      ['Requesting office', request.office],
+      ['Recipient', request.recipient],
+      ['Employee ID', request.employeeId || issuance.recipientEmployeeId || '—'],
+      ['Approved by', request.reviewedBy || 'Supply Office'],
+      ['Released by', issuance.handledBy || form.querySelector('#issueHandler').value]
+    ].forEach(([label, value]) => {
       const row = document.createElement('div');
       row.className = 'ims-print-metadata-row';
       row.append(makeTextElement('dt', '', label), makeTextElement('dd', '', value));
@@ -810,10 +772,10 @@
     head.append(headingRow);
     const itemRow = document.createElement('tr');
     [
-      item!.id,
-      `${item!.name}${item!.description ? ` — ${item!.description}` : ''}`,
+      item.id,
+      `${item.name}${item.description ? ` — ${item.description}` : ''}`,
       String(quantity),
-      item!.unit
+      item.unit
     ].forEach(value => itemRow.append(makeTextElement('td', '', value)));
     body.append(itemRow);
     table.append(head, body);
@@ -826,10 +788,10 @@
 
     const signatures = document.createElement('section');
     signatures.className = 'ims-print-signatures';
-    const signatories: Array<[string, string | undefined, string]> = [
-      ['Received by', request!.recipient, 'Signature / Date'],
-      ['Released by', issuance!.handledBy || form.querySelector<HTMLInputElement>('#issueHandler')!.value, 'Signature / Date'],
-      ['Approved by', request!.reviewedBy || 'Supply Office', 'Signature / Date']
+    const signatories = [
+      ['Received by', request.recipient, 'Signature / Date'],
+      ['Released by', issuance.handledBy || form.querySelector('#issueHandler').value, 'Signature / Date'],
+      ['Approved by', request.reviewedBy || 'Supply Office', 'Signature / Date']
     ];
     signatories.forEach(([label, name, caption]) => {
       const block = document.createElement('div');
@@ -853,26 +815,29 @@
     window.print();
   }
 
-  document.querySelectorAll<HTMLButtonElement>('[data-issue-document]').forEach(button => {
+  document.querySelectorAll('[data-issue-document]').forEach(button => {
     button.addEventListener('click', () => {
       const type = button.dataset.issueDocument;
-      printSupplyDocument(type).catch(error => {
+      const operation = type === 'qr' ? exportAssetQrCodes() : printSupplyDocument(type);
+      operation.catch(error => {
         console.error('Could not generate the requested print document.', error);
         const documentType = selectedRequest?.documentType || 'RIS';
-        const documentName = type === 'receipt'
-          ? 'receipt'
+        const documentName = type === 'qr'
+          ? 'QR codes'
           : officialFormNames[documentType] || 'official form';
-        showToast(`Could not create the ${documentName}: ${(error as Error).message}`);
+        showToast(`Could not create the ${documentName}: ${error.message}`);
       });
     });
   });
   window.addEventListener('ims:issuance-saved', event => {
-    lastIssuance = (event as CustomEvent<IssuanceRecord>).detail;
-    if (receiptButton) receiptButton.disabled = !lastIssuance;
+    lastIssuance = event.detail;
+    refreshAssetQrOptions(true);
   });
   requestSelect.addEventListener('change', () => updatePreview(true));
   quantityInput.addEventListener('input', () => updatePreview());
   window.addEventListener('ims:records-updated', refreshRequests);
+  window.addEventListener('ims:records-updated', () => {
+    refreshAssetQrOptions();
+  });
   refreshRequests();
 });
-})();

@@ -1,54 +1,24 @@
-(() => {
-  interface SupplierRecord {
-    id: string;
-    name: string;
-  }
-
-  interface ItemRecord extends SupplierRecord {
-    quantity: number;
-    unit: string;
-  }
-
-  interface ReceiveIMS {
-    pageFeatures: Array<() => void>;
-    currentUser: {
-      name: string;
-      title: string;
-    };
-    getLocalRecords(resource: 'items'): ItemRecord[];
-    getLocalRecords(resource: 'suppliers'): SupplierRecord[];
-    nextRecordId(resource: string, prefix: string, initialValue: number): string;
-    showToast(message: string): void;
-  }
-
-  const ims = (window as Window & { IMS?: ReceiveIMS }).IMS!;
-  ims.pageFeatures.push(() => {
-  const { getLocalRecords, showToast } = ims;
-  const form = document.getElementById('receiveForm')!;
+window.IMS.pageFeatures.push(() => {
+  const { getLocalRecords, showToast } = window.IMS;
+  const form = document.getElementById('receiveForm');
   if (!form) return;
 
-  const supplierSelect = form.querySelector<HTMLSelectElement>('#receiveSupplier')!;
-  const itemSelect = form.querySelector<HTMLSelectElement>('#receiveItem')!;
-  const quantityInput = form.querySelector<HTMLInputElement>('#receiveQuantity')!;
-  const receiptUpload = form.querySelector<HTMLInputElement>('#receiptUpload')!;
-  const uploadZone = receiptUpload?.closest<HTMLElement>('.upload-zone');
+  const supplierSelect = form.querySelector('#receiveSupplier');
+  const itemSelect = form.querySelector('#receiveItem');
+  const quantityInput = form.querySelector('#receiveQuantity');
+  const receiptUpload = form.querySelector('#receiptUpload');
+  const uploadZone = receiptUpload?.closest('.upload-zone');
   const uploadLabel = uploadZone?.querySelector('p');
-  const previewCard = Array.from(document.querySelectorAll('.stat-card'))
-    .find(card => card.querySelector('h5')?.textContent!.trim() === 'Stock balance preview');
-  const readyCard = Array.from(document.querySelectorAll('.stat-card'))
-    .find(card => card.querySelector('h5')?.textContent!.trim() === 'Ready to record');
+  const previewCard = [...document.querySelectorAll('.stat-card')]
+    .find(card => card.querySelector('h5')?.textContent.trim() === 'Stock balance preview');
+  const readyCard = [...document.querySelectorAll('.stat-card')]
+    .find(card => card.querySelector('h5')?.textContent.trim() === 'Ready to record');
   const today = new Date();
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
-  form.querySelector<HTMLInputElement>('#receivedDate')!.value = today.toISOString().slice(0, 10);
-  form.querySelector<HTMLInputElement>('#receivedBy')!.value = `${ims.currentUser.name} — ${ims.currentUser.title}`;
+  form.querySelector('#receivedDate').value = today.toISOString().slice(0, 10);
+  form.querySelector('#receivedBy').value = `${window.IMS.currentUser.name} — ${window.IMS.currentUser.title}`;
 
-  function populateOptions<T extends { id: string; name: string }>(
-    select: HTMLSelectElement,
-    entries: T[],
-    valueFor: (entry: T) => string,
-    labelFor: (entry: T) => string,
-    emptyText: string
-  ): void {
+  function populateOptions(select, entries, valueFor, labelFor, emptyText) {
     const previousValue = select.value;
     select.replaceChildren();
     entries.forEach(entry => {
@@ -72,10 +42,20 @@
   function updatePreview() {
     const item = getLocalRecords('items').find(record => record.id === itemSelect.value);
     const received = Number(quantityInput.value) || 0;
+    const receiptReference = window.IMS.nextRecordId(
+      'receipts', `RCV-${new Date().getFullYear()}-`, 0
+    );
+    form.querySelector('#receiveReference').value = receiptReference;
+    const readyValues = [...(readyCard?.querySelectorAll('.flex.justify-between span:last-child') || [])];
+    if (readyValues[0]) readyValues[0].textContent = receiptReference;
+    document.getElementById('receiptReference').textContent = receiptReference;
+    if (readyValues[1]) readyValues[1].textContent = supplierSelect.selectedOptions[0]?.textContent || '—';
+    if (readyValues[2]) readyValues[2].textContent = window.IMS.currentUser.name;
+    if (readyValues[3]) readyValues[3].textContent = form.dataset.attachmentName || 'No attachment selected';
     if (!previewCard || !item) return;
     const name = previewCard.querySelector('p.text-sm');
     const total = previewCard.querySelector('.text-4xl');
-    const rows = Array.from(previewCard.querySelectorAll('.flex.justify-between'));
+    const rows = [...previewCard.querySelectorAll('.flex.justify-between')];
     if (name) name.textContent = `${item.id} — ${item.name}`;
     if (total) total.textContent = String(item.quantity + received);
     [item.quantity, `+${received}`, item.quantity + received].forEach((value, index) => {
@@ -86,22 +66,15 @@
     if (unitLabel) unitLabel.textContent = `${item.unit} after saving this receipt`;
     const previewNote = previewCard.querySelector('p.text-xs');
     if (previewNote) previewNote.textContent = `Preview only — inventory currently shows ${item.quantity} ${item.unit}.`;
-    if (readyCard) {
-      const values = Array.from(readyCard.querySelectorAll('.flex.justify-between span:last-child'));
-      if (values[0]) values[0].textContent = ims.nextRecordId('receipts', 'RCV-2026-', 27);
-      if (values[1]) values[1].textContent = supplierSelect.selectedOptions[0]?.textContent || '—';
-      if (values[2]) values[2].textContent = ims.currentUser.name;
-      if (values[3]) values[3].textContent = form.dataset.attachmentName || 'No attachment selected';
-    }
   }
 
   function refreshOptions() {
-    populateOptions(supplierSelect, getLocalRecords('suppliers'), entry => entry.id, entry => `${entry.id} — ${entry.name}`, 'No suppliers available');
+    populateOptions(supplierSelect, getLocalRecords('suppliers'), entry => entry.id, entry => entry.name, 'No suppliers available');
     populateOptions(itemSelect, getLocalRecords('items'), entry => entry.id, entry => `${entry.id} — ${entry.name}`, 'No inventory items available');
     const currentDate = new Date();
     currentDate.setMinutes(currentDate.getMinutes() - currentDate.getTimezoneOffset());
-    form.querySelector<HTMLInputElement>('#receivedDate')!.value = currentDate.toISOString().slice(0, 10);
-    form.querySelector<HTMLInputElement>('#receivedBy')!.value = `${ims.currentUser.name} — ${ims.currentUser.title}`;
+    form.querySelector('#receivedDate').value = currentDate.toISOString().slice(0, 10);
+    form.querySelector('#receivedBy').value = `${window.IMS.currentUser.name} — ${window.IMS.currentUser.title}`;
     if (uploadLabel) uploadLabel.textContent = form.dataset.attachmentName
       ? `Selected: ${form.dataset.attachmentName}`
       : 'Drop delivery receipt here or browse files';
@@ -113,7 +86,7 @@
   window.addEventListener('ims:records-updated', refreshOptions);
   refreshOptions();
 
-  function setAttachment(file?: File): void {
+  function setAttachment(file) {
     if (!file) return;
     if (file.size > 10 * 1024 * 1024 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) {
       receiptUpload.value = '';
@@ -124,9 +97,9 @@
     if (uploadLabel) uploadLabel.textContent = `Selected: ${file.name}`;
     showToast(`${file.name} selected.`);
   }
-  receiptUpload?.addEventListener('change', () => setAttachment(receiptUpload.files![0]));
+  receiptUpload?.addEventListener('change', () => setAttachment(receiptUpload.files[0]));
   uploadZone?.addEventListener('click', event => {
-    if (event.target !== receiptUpload && !(event.target as Element).closest('button')) receiptUpload.click();
+    if (event.target !== receiptUpload && !event.target.closest('button')) receiptUpload.click();
   });
   uploadZone?.addEventListener('dragover', event => {
     event.preventDefault();
@@ -136,7 +109,6 @@
   uploadZone?.addEventListener('drop', event => {
     event.preventDefault();
     uploadZone.classList.remove('ring-2', 'ring-cbsua-primary');
-    setAttachment(event.dataTransfer!.files[0]);
+    setAttachment(event.dataTransfer.files[0]);
   });
 });
-})();
