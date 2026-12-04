@@ -247,9 +247,15 @@ async function initializeDatabase() {
   const connectionOptions = {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || 'root',
+    user: process.env.DB_USER,
     password: process.env.DB_PASSWORD || ''
   };
+  if (!connectionOptions.user) {
+    throw new Error('Set DB_USER to the MySQL account configured in MySQL Workbench.');
+  }
+  if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
+    throw new Error('Set DB_PASSWORD to the MySQL account password; use an empty value only if that account has no password.');
+  }
   const connection = await mysql.createConnection(connectionOptions);
   try {
     await connection.query(

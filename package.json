@@ -5,6 +5,7 @@
   "scripts": {
     "build": "tsc",
     "api": "node api-server.js",
+    "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\start-app.ps1",
     "seed:sample-allocations": "node database/seed-sample-office-allocations.js"
   },
   "dependencies": {

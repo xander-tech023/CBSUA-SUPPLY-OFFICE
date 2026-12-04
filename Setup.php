@@ -6,13 +6,24 @@ final class Setup
     public static function connect(): PDO
     {
         $host = getenv('DB_HOST') ?: '127.0.0.1';
+        $port = getenv('DB_PORT') ?: '3306';
         $database = getenv('DB_NAME') ?: 'cbsua_supply_office';
-        $username = getenv('DB_USER') ?: 'root';
-        $password = getenv('DB_PASSWORD') ?: '';
+        $username = getenv('DB_USER');
+        $password = getenv('DB_PASSWORD');
+        if ($username === false || $username === '') {
+            throw new RuntimeException('Set DB_USER to the configured MySQL account.');
+        }
+        if ($password === false && getenv('DB_PASSWORD_CONFIGURED') !== '1') {
+            throw new RuntimeException('Set DB_PASSWORD; use DB_PASSWORD_CONFIGURED=1 for an intentionally blank password.');
+        }
+        if ($password === false) {
+            $password = '';
+        }
 
         $dsn = sprintf(
-            'mysql:host=%s;dbname=%s;charset=utf8mb4',
+            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
             $host,
+            $port,
             $database
         );
 

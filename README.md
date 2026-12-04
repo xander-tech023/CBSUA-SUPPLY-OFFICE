@@ -1,29 +1,25 @@
+-- Active: 1795763693130@@127.0.0.1@3306@cbsua_supply_office
 # CBSUA Supply Office Inventory Management System
 
 ## Database setup
 
-Start MySQL from XAMPP. The API connects to MySQL and creates the `cbsua_supply_office` database and required tables if they do not already exist. Existing tables and rows are preserved; the application does not import browser-local records or accounts.
+MySQL Workbench is a client; make sure its configured MySQL Server is running. In your screenshot, Workbench connects to the MySQL Server running on this same computer. The app connects to that server over IPv4 loopback at `127.0.0.1:3306` and uses the existing `cbsua_supply_office` database. Using the loopback address avoids the server rejecting the computer-name connection. The API creates any missing tables and preserves existing tables and rows; it does not import browser-local records or accounts.
 
-Set the connection and initial account passwords in PowerShell before starting the API:
+For the easiest local setup, install dependencies once, then run the launcher from the repository root:
 
-```powershell
-$env:DB_HOST = "127.0.0.1"
-$env:DB_PORT = "3306"
-$env:DB_NAME = "cbsua_supply_office"
-$env:DB_USER = "root"
-$env:DB_PASSWORD = ""
-$env:ADMIN_PASSWORD = "REPLACE_WITH_A_UNIQUE_PASSWORD_1"
-$env:STAFF_PASSWORD = "REPLACE_WITH_ANOTHER_UNIQUE_PASSWORD_2"
-npm run api
+```text
+npm install
+npm --prefix vite-cbsua_supply_office install
+npm run start:local
 ```
 
-Replace the example passwords with strong, unique values. Use the configured MySQL account and strong, unique passwords for deployments. Do not commit credentials. If an admin or staff row already exists without a password hash, the API sets its password from the corresponding environment variable on first startup; an existing hashed password is left unchanged. If a role has no account, the API creates one using `ADMIN_USERNAME` or `STAFF_USERNAME` (defaulting to `admin` and `staff`). For an existing account, sign in with its current username in the `users` table. Initial passwords must be 12-64 characters and contain a letter and a number.
+The launcher prompts for the MySQL username and password without saving them to project files. It tests the database login and prints the MySQL error if that check fails. If the existing database has no initialized admin or staff password, it securely prompts you to set one before starting the API. It then checks `/api/health` before starting Vite. The app opens at `http://127.0.0.1:5173/`. Press Enter at the MySQL password prompt only if that account has no password.
 
-Environment variables are read by the API process. Set them again in each new terminal session or configure them through your deployment environment. The API hashes passwords and stores only hashed, expiring session tokens. The browser does not keep business records, account credentials, or sessions in local storage.
+The API also supports manual configuration with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. For an intentionally blank MySQL password, set `DB_PASSWORD_CONFIGURED=1` as well. When setting up a new database without existing admin or staff accounts, configure `ADMIN_PASSWORD` and `STAFF_PASSWORD` as strong, unique 12-64 character passwords containing at least one letter and number. Existing hashed account passwords are left unchanged. The API hashes passwords and stores only hashed, expiring session tokens. The browser does not keep business records, account credentials, or sessions in local storage.
 
 ## Run the application
 
-Run the API from the repository root, and the Vite app from `vite-cbsua_supply_office` in separate terminals. Start MySQL and configure the API environment first.
+The launcher starts both the API and the Vite app. To run them manually instead, start the API from the repository root and Vite from `vite-cbsua_supply_office` in separate terminals after setting the database environment variables.
 
 ```powershell
 npm run api
