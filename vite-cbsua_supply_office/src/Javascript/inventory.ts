@@ -361,7 +361,7 @@ window.IMS.pageFeatures.push(() => {
       <p id="reportNotice"></p>
       <table><thead><tr>
         <th>Item ID</th><th>Item</th><th>Category</th><th>Classification</th>
-        <th>On hand</th><th>Low-stock alert at (25% opening)</th><th>Supplier</th><th>Expiry</th><th>Status</th>
+        <th>On hand</th><th>Alert threshold (25% of starting quantity)</th><th>Supplier</th><th>Expiry</th><th>Status</th>
       </tr></thead><tbody>${rows || '<tr><td colspan="9">No inventory items are recorded.</td></tr>'}</tbody></table>
       <script>
         window.addEventListener('load', () => {

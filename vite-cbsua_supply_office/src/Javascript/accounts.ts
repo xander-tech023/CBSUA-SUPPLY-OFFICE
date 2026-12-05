@@ -150,13 +150,44 @@ window.IMS = window.IMS || {};
   window.IMS.accounts = {
     getAllowedPositionsForOffice,
     async initialize(user) {
-      if (user?.role === 'admin') await refreshAdminPasswordResetRequests();
+      if (['admin', 'staff'].includes(user?.role || '')) await refreshAdminPasswordResetRequests();
     },
     async login(role, username, password, remember) {
       return apiRequest('/api/auth/login', jsonRequest('POST', {
         username: String(username || '').trim().toLowerCase(),
         password,
         remember: remember === true
+      }));
+    },
+    async changePassword(username, currentPassword, newPassword) {
+      const normalizedUsername = String(username || '').trim().toLowerCase();
+      if (!normalizedUsername || typeof currentPassword !== 'string' || !currentPassword) {
+        throw new Error('Enter your username and current password.');
+      }
+      if (!validatePassword(newPassword)) {
+        throw new Error('Password must be 8-64 characters and contain at least one letter and one number.');
+      }
+      return apiRequest('/api/auth/change-password', jsonRequest('POST', {
+        username: normalizedUsername,
+        currentPassword,
+        newPassword
+      }));
+    },
+    async sendPasswordChangeEmailCode(username, currentPassword) {
+      return apiRequest('/api/auth/change-password/email-verification/send', jsonRequest('POST', {
+        username: String(username || '').trim().toLowerCase(),
+        currentPassword
+      }));
+    },
+    async verifyPasswordChangeEmailCode(username, currentPassword, code) {
+      const normalizedCode = String(code || '').trim();
+      if (!/^\d{6}$/.test(normalizedCode)) {
+        throw new Error('Enter the six-digit verification code.');
+      }
+      return apiRequest('/api/auth/change-password/email-verification/verify', jsonRequest('POST', {
+        username: String(username || '').trim().toLowerCase(),
+        currentPassword,
+        code: normalizedCode
       }));
     },
     async register(registration) {
@@ -186,6 +217,14 @@ window.IMS = window.IMS || {};
       }
       return result;
     },
+    async updateOwnProfile(profile) {
+      const { user } = await apiRequest('/api/accounts/me/profile', jsonRequest('PUT', profile));
+      if (window.IMS.currentUser) {
+        Object.assign(window.IMS.currentUser, user);
+        window.dispatchEvent(new CustomEvent('ims:current-user-ready', { detail: user }));
+      }
+      return user;
+    },
     async requestPasswordReset(username) {
       const result = await apiRequest('/api/password-resets', jsonRequest('POST', {
         username: String(username || '').trim().toLowerCase()
@@ -201,9 +240,24 @@ window.IMS = window.IMS || {};
       window.dispatchEvent(new CustomEvent('ims:password-reset-updated'));
       return result;
     },
+    async sendApprovedPasswordResetEmailCode(username) {
+      return apiRequest('/api/password-resets/email-verification/send', jsonRequest('POST', {
+        username: String(username || '').trim().toLowerCase()
+      }));
+    },
+    async verifyApprovedPasswordResetEmailCode(username, code) {
+      const normalizedCode = String(code || '').trim();
+      if (!/^\d{6}$/.test(normalizedCode)) {
+        throw new Error('Enter the six-digit verification code.');
+      }
+      return apiRequest('/api/password-resets/email-verification/verify', jsonRequest('POST', {
+        username: String(username || '').trim().toLowerCase(),
+        code: normalizedCode
+      }));
+    },
     async approvePasswordReset(requestId) {
-      if (window.IMS.currentUser?.role !== 'admin') {
-        throw new Error('Only an administrator can approve password reset requests.');
+      if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
+        throw new Error('Only Supply Office staff can approve password reset requests.');
       }
       const result = await apiRequest(`/api/password-resets/${encodeURIComponent(requestId)}/review`,
         jsonRequest('POST', { status: 'Approved' }));
@@ -211,8 +265,8 @@ window.IMS = window.IMS || {};
       return result;
     },
     async rejectPasswordReset(requestId) {
-      if (window.IMS.currentUser?.role !== 'admin') {
-        throw new Error('Only an administrator can reject password reset requests.');
+      if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
+        throw new Error('Only Supply Office staff can reject password reset requests.');
       }
       const result = await apiRequest(`/api/password-resets/${encodeURIComponent(requestId)}/review`,
         jsonRequest('POST', { status: 'Rejected' }));

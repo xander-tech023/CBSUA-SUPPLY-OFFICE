@@ -1,4 +1,3 @@
-import JsBarcode from 'jsbarcode'
 import inventoryCustodianSlipUrl from '../Forms/ICS.pdf?url'
 import propertyAcknowledgmentReceiptUrl from '../Forms/PAR.pdf?url'
 import requisitionAndIssueSlipUrl from '../Forms/Requisition_and_Issue_Slip.pdf?url'
@@ -71,7 +70,9 @@ window.IMS.pageFeatures.push(() => {
     if (assetCodeButton) {
       const hasAssetCode = Boolean(selectedItem) && (documentType === 'ICS' || documentType === 'PAR');
       assetCodeButton.hidden = !hasAssetCode;
-      assetCodeButton.textContent = documentType === 'PAR' ? 'Print fixed-asset QR code' : 'Print semi-expendable barcode';
+      assetCodeButton.textContent = documentType === 'PAR'
+        ? 'Print fixed-asset QR code'
+        : 'Print semi-expendable QR code';
     }
     if (!selectedRequest || !selectedItem) {
       itemInput.value = '';
@@ -209,7 +210,9 @@ window.IMS.pageFeatures.push(() => {
       purchaseOrderDate: details.purchaseOrderDate || '',
       iarNumber: details.iarNumber || '',
       iarDate: details.iarDate || '',
-      fundCluster: details.fundCluster || ''
+      fundCluster: details.fundCluster || '',
+      issuedOn: form.querySelector('#issueDate').value,
+      issuanceReference: selectedRequest.id
     };
   }
 
@@ -221,21 +224,18 @@ window.IMS.pageFeatures.push(() => {
     }
 
     let qrUrl = '';
-    if (asset.documentType === 'PAR') {
-      if (!window.QRCode) throw new Error('The QR code generator did not load. Check your internet connection and reload.');
-      const response = await fetch('/api/scanner-link', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ appUrl: location.origin, asset })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || `Scanner API returned ${response.status}.`);
-      qrUrl = result.url;
-    }
+    const response = await fetch('/api/scanner-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appUrl: location.origin, asset })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Scanner API returned ${response.status}.`);
+    qrUrl = result.url;
 
     printDocument.replaceChildren();
-    printDocument.className = `ims-print-document ims-print-asset-document${asset.documentType === 'ICS' ? ' ims-print-barcode-document' : ''}`;
-    const label = makeTextElement('section', `ims-print-asset-label${asset.documentType === 'ICS' ? ' ims-print-barcode-label' : ''}`, '');
+    printDocument.className = 'ims-print-document ims-print-asset-document';
+    const label = makeTextElement('section', 'ims-print-asset-label', '');
     const heading = makeTextElement('header', 'ims-print-asset-heading', '');
     heading.append(
       makeTextElement('p', '', `${asset.documentType} · ${asset.classification}`),
@@ -245,31 +245,13 @@ window.IMS.pageFeatures.push(() => {
         : asset.itemCode)
     );
 
-    if (asset.documentType === 'PAR') {
-      const qr = makeTextElement('div', 'ims-print-asset-qr', '');
-      qr.setAttribute('aria-label', `QR code for ${asset.itemName}`);
-      new window.QRCode(qr, {
-        text: qrUrl,
-        width: 240,
-        height: 240,
-        correctLevel: window.QRCode.CorrectLevel.M
-      });
-      label.append(heading, qr);
-    } else {
-      const barcode = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      barcode.classList.add('ims-print-asset-barcode');
-      barcode.setAttribute('role', 'img');
-      barcode.setAttribute('aria-label', `Barcode for ${asset.itemName}`);
-      JsBarcode(barcode, asset.itemCode, {
-        format: 'CODE128',
-        width: 2,
-        height: 42,
-        displayValue: true,
-        fontSize: 12,
-        margin: 4
-      });
-      label.append(heading, barcode);
-    }
+    const qr = makeTextElement('div', 'ims-print-asset-qr', '');
+    qr.setAttribute('aria-label', `QR code for ${asset.itemName}`);
+    const canvas = document.createElement('canvas');
+    const { toCanvas } = await import('qrcode');
+    await toCanvas(canvas, qrUrl, { width: 240, errorCorrectionLevel: 'M' });
+    qr.append(canvas);
+    label.append(heading, qr);
 
     const info = makeTextElement('p', 'ims-print-asset-info', [
       `Quantity: ${asset.quantity} ${asset.unit}`.trim(),
@@ -324,6 +306,23 @@ window.IMS.pageFeatures.push(() => {
       }
       page.drawText(text, { x, y, size: fontSize, font, color: ink });
     };
+    const fitCenteredText = (value, x, y, width, size = 8, minSize = 5) => {
+      let text = String(value ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+      if (!text) return;
+      let fontSize = size;
+      while (fontSize > minSize && font.widthOfTextAtSize(text, fontSize) > width) {
+        fontSize = Math.max(minSize, fontSize - 0.25);
+      }
+      if (font.widthOfTextAtSize(text, fontSize) > width) {
+        const suffix = '...';
+        while (text && font.widthOfTextAtSize(`${text}${suffix}`, fontSize) > width) {
+          text = text.slice(0, -1);
+        }
+        text = `${text}${suffix}`;
+      }
+      const textWidth = font.widthOfTextAtSize(text, fontSize);
+      fitText(text, x + Math.max(0, (width - textWidth) / 2), y, width, fontSize, minSize);
+    };
     const fitCellText = (value, left, right, y, size = 7) => {
       const text = String(value ?? '').trim();
       if (!text) return;
@@ -335,36 +334,28 @@ window.IMS.pageFeatures.push(() => {
       const textWidth = Math.min(font.widthOfTextAtSize(text, fontSize), width);
       fitText(text, left + 3 + (width - textWidth) / 2, y, width, fontSize);
     };
-    const drawLinedValue = (value, x, y, width, size = 8) => {
+    const drawLinedValue = (value, x, y, width, size = 8, centered = false) => {
       if (!String(value ?? '').trim()) return;
       page.drawRectangle({
         x, y: y - 2, width, height: 13,
         color: rgb(1, 1, 1)
       });
-      fitText(value, x + 2, y, width - 4, size);
+      if (centered) fitCenteredText(value, x + 2, y, width - 4, size);
+      else fitText(value, x + 2, y, width - 4, size);
     };
-    return { fitText, fitCellText, drawLinedValue };
+    return { fitText, fitCenteredText, fitCellText, drawLinedValue };
   }
 
   async function printRequisitionIssueSlip({
     request, item, quantity, requestedQuantity, issueDate, reference,
     requestedBy, approvedBy, supplyOfficeHead, remarks
-  }) {
-    const printWindow = window.open('about:blank', '_blank');
-    if (!printWindow) {
-      showToast('Allow pop-ups to open and print the Requisition and Issue Slip.');
-      return;
-    }
-
+  }, printWindow) {
     printWindow.document.title = `CBSUA-Requisition-and-Issue-Slip-${reference}`;
     printWindow.document.body.textContent = 'Preparing the Requisition and Issue Slip...';
     let pdfUrl;
     try {
       if (window.location.protocol === 'file:') {
         throw new Error('Open this app through its local web server instead of opening the HTML file directly so the supplied PDF can be read.');
-      }
-      if (!window.PDFLib) {
-        throw new Error('The PDF form library did not load. Run npm install and reload this page.');
       }
 
       const templateUrl = new URL(requisitionAndIssueSlipUrl, window.location.href);
@@ -373,7 +364,7 @@ window.IMS.pageFeatures.push(() => {
         throw new Error(`Could not load the supplied RIS form (HTTP ${response.status}).`);
       }
 
-      const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+      const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
       const pdfDocument = await PDFDocument.load(await response.arrayBuffer());
       const page = pdfDocument.getPages()[0];
       if (!page || pdfDocument.getPageCount() !== 1) {
@@ -381,7 +372,7 @@ window.IMS.pageFeatures.push(() => {
       }
 
       const font = await pdfDocument.embedFont(StandardFonts.TimesRoman);
-      const { fitText, fitCellText } = createPdfTextHelpers(page, font, rgb);
+      const { fitText, fitCenteredText, fitCellText } = createPdfTextHelpers(page, font, rgb);
 
       page.drawRectangle({
         x: 98, y: 632, width: 300, height: 10,
@@ -443,11 +434,11 @@ window.IMS.pageFeatures.push(() => {
         [supplyOfficeHead.name, 110, 209.45, 180],
         [requestedBy, 337, 209.45, 181]
       ];
-      signatureNames.forEach(([name, x, y, width]) => fitText(name, x, y, width, 9, 4.5));
-      fitText(requestedDate, 103, 265.05, 186, 8, 6);
-      fitText(approvedDate, 330, 265.05, 187, 8, 6);
-      fitText(issuedDate, 103, 173.65, 186, 8, 6);
-      fitText(issuedDate, 330, 180.25, 187, 8, 6);
+      signatureNames.forEach(([name, x, y, width]) => fitCenteredText(name, x, y, width, 9, 4.5));
+      fitCenteredText(requestedDate, 103, 265.05, 186, 8, 6);
+      fitCenteredText(approvedDate, 330, 265.05, 187, 8, 6);
+      fitCenteredText(issuedDate, 103, 173.65, 186, 8, 6);
+      fitCenteredText(issuedDate, 330, 180.25, 187, 8, 6);
       if (request.classificationDetails?.fundCluster) {
         page.drawRectangle({
           x: 490, y: 644, width: 68, height: 12,
@@ -458,7 +449,6 @@ window.IMS.pageFeatures.push(() => {
 
       const bytes = await pdfDocument.save();
       pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      printWindow.location.href = pdfUrl;
       printWindow.addEventListener('load', () => {
         window.setTimeout(() => {
           if (printWindow.closed) return;
@@ -470,6 +460,7 @@ window.IMS.pageFeatures.push(() => {
           }
         }, 800);
       }, { once: true });
+      printWindow.location.href = pdfUrl;
 
       let closeMonitor;
       const cleanup = () => {
@@ -490,7 +481,7 @@ window.IMS.pageFeatures.push(() => {
   async function printInventoryTemplate({
     type, request, item, quantity, issueDate, reference,
     requestedBy, requestingAccount, supplyOfficeHead
-  }) {
+  }, printWindow) {
     const templateUrls = {
       ICS: inventoryCustodianSlipUrl,
       PAR: propertyAcknowledgmentReceiptUrl
@@ -498,20 +489,11 @@ window.IMS.pageFeatures.push(() => {
     const templateUrlPath = templateUrls[type];
     if (!templateUrlPath) throw new Error('The selected request has no supported inventory form.');
 
-    const printWindow = window.open('about:blank', '_blank');
-    if (!printWindow) {
-      showToast(`Allow pop-ups to open and print the ${type} form.`);
-      return;
-    }
-
     printWindow.document.title = `CBSUA-${type}-${reference}`;
     printWindow.document.body.textContent = `Preparing the ${type} form...`;
     try {
       if (window.location.protocol === 'file:') {
         throw new Error('Open this app through its local web server instead of opening the HTML file directly so the supplied PDF can be read.');
-      }
-      if (!window.PDFLib) {
-        throw new Error('The PDF form library did not load. Run npm install and reload this page.');
       }
 
       const templateUrl = new URL(templateUrlPath, window.location.href);
@@ -520,7 +502,7 @@ window.IMS.pageFeatures.push(() => {
         throw new Error(`Could not load the supplied ${type} form (HTTP ${response.status}).`);
       }
 
-      const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+      const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
       const pdfDocument = await PDFDocument.load(await response.arrayBuffer());
       const page = pdfDocument.getPages()[0];
       if (!page || pdfDocument.getPageCount() !== 1) {
@@ -559,12 +541,12 @@ window.IMS.pageFeatures.push(() => {
         fitText(formattedDate(details.iarDate), 280, 241.05, 264, 8, 5);
 
         const requesterPosition = [requestingAccount?.title, request.office].filter(Boolean).join(' / ');
-        drawLinedValue(requestedBy, 58.62, 168.65, 235, 8);
-        drawLinedValue(requesterPosition, 58.62, 131.83, 235, 8);
-        drawLinedValue(formattedDate(issueDate), 95.42, 95.03, 203, 8);
-        drawLinedValue(supplyOfficeHead.name, 305.3, 168.65, 238, 8);
-        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 131.83, 238, 8);
-        drawLinedValue(formattedDate(issueDate), 342.1, 95.03, 202, 8);
+        drawLinedValue(requestedBy, 58.62, 168.65, 235, 8, true);
+        drawLinedValue(requesterPosition, 58.62, 131.83, 235, 8, true);
+        drawLinedValue(formattedDate(issueDate), 95.42, 95.03, 203, 8, true);
+        drawLinedValue(supplyOfficeHead.name, 305.3, 168.65, 238, 8, true);
+        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 131.83, 238, 8, true);
+        drawLinedValue(formattedDate(issueDate), 342.1, 95.03, 202, 8, true);
       } else {
         const amountValue = details.amount ?? details.estimatedAmount;
         const parsedAmount = amountValue === undefined || amountValue === null
@@ -595,17 +577,16 @@ window.IMS.pageFeatures.push(() => {
         drawLinedValue(supplier, 81.62, 351.67, 477, 8);
 
         const requesterPosition = [requestingAccount?.title, request.office].filter(Boolean).join(' / ');
-        drawLinedValue(requestedBy, 58.62, 283.27, 235, 8);
-        drawLinedValue(requesterPosition, 58.62, 246.45, 235, 8);
-        drawLinedValue(formattedDate(issueDate), 95.42, 209.65, 203, 8);
-        drawLinedValue(supplyOfficeHead.name, 305.3, 283.27, 238, 8);
-        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 246.45, 238, 8);
-        drawLinedValue(formattedDate(issueDate), 342.1, 209.65, 202, 8);
+        drawLinedValue(requestedBy, 58.62, 283.27, 235, 8, true);
+        drawLinedValue(requesterPosition, 58.62, 246.45, 235, 8, true);
+        drawLinedValue(formattedDate(issueDate), 95.42, 209.65, 203, 8, true);
+        drawLinedValue(supplyOfficeHead.name, 305.3, 283.27, 238, 8, true);
+        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 246.45, 238, 8, true);
+        drawLinedValue(formattedDate(issueDate), 342.1, 209.65, 202, 8, true);
       }
 
       const bytes = await pdfDocument.save();
       const pdfUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      printWindow.location.href = pdfUrl;
       printWindow.addEventListener('load', () => {
         window.setTimeout(() => {
           if (printWindow.closed) return;
@@ -617,6 +598,7 @@ window.IMS.pageFeatures.push(() => {
           }
         }, 800);
       }, { once: true });
+      printWindow.location.href = pdfUrl;
 
       const closeMonitor = window.setInterval(() => {
         if (printWindow.closed) {
@@ -630,9 +612,13 @@ window.IMS.pageFeatures.push(() => {
     }
   }
 
-  async function printSupplyDocument(type) {
+  async function printSupplyDocument(type, printWindow) {
+    const stopWithMessage = message => {
+      if (printWindow && !printWindow.closed) printWindow.close();
+      showToast(message);
+    };
     if (type !== 'receipt' && type !== 'form' && type !== 'ris') {
-      showToast('This document type cannot be printed.');
+      stopWithMessage('This document type cannot be printed.');
       return;
     }
 
@@ -651,7 +637,7 @@ window.IMS.pageFeatures.push(() => {
       request = issuance && getLocalRecords('requests').find(entry => entry.id === issuance.requestId);
       item = issuance && getLocalRecords('items').find(entry => entry.id === issuance.itemId);
       if (!issuance || !request || !item) {
-        showToast('Record an issuance before exporting a receipt.');
+        stopWithMessage('Record an issuance before exporting a receipt.');
         return;
       }
       quantity = issuance.quantity;
@@ -663,11 +649,11 @@ window.IMS.pageFeatures.push(() => {
       quantity = Number(quantityInput.value);
       const remaining = request && getRemainingRequestQuantity(request);
       if (!request || request.status !== 'Approved' || !item) {
-        showToast('Select an approved request before printing the Requisition and Issue Slip.');
+        stopWithMessage('Select an approved request before printing the Requisition and Issue Slip.');
         return;
       }
       if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > remaining || quantity > item.quantity) {
-        showToast('Enter a valid issue quantity before printing the Requisition and Issue Slip.');
+        stopWithMessage('Enter a valid issue quantity before printing the Requisition and Issue Slip.');
         return;
       }
       const requesterById = request.requesterId
@@ -680,10 +666,10 @@ window.IMS.pageFeatures.push(() => {
       const requesterIsOfficeHead = requestingAccount?.title && /\bhead\b/i.test(requestingAccount.title);
       approvedBy = requesterIsOfficeHead
         ? requestedBy
-        : 'Atty. Engr. Arch. Emerson P. Elopre';
+        : request.reviewedBy || 'Supply Office Head';
       supplyOfficeHead = await window.IMS.accounts.getSupplyOfficeHead();
       if (!supplyOfficeHead?.name) {
-        showToast('The Head of Supply Office account is not configured.');
+        stopWithMessage('The Head of Supply Office account is not configured.');
         return;
       }
       issueDate = form.querySelector('#issueDate').value;
@@ -693,12 +679,12 @@ window.IMS.pageFeatures.push(() => {
     if (type === 'form' || type === 'ris') {
       const documentType = type === 'ris' ? 'RIS' : getIssueDocumentType(item);
       if (!officialFormNames[documentType]) {
-        showToast('This request has an unsupported official form type.');
+        stopWithMessage('This request has an unsupported official form type.');
         return;
       }
       const requestedQuantity = Number.parseFloat(String(request.quantity));
       if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
-        showToast('The approved request does not contain a valid requested quantity.');
+        stopWithMessage('The approved request does not contain a valid requested quantity.');
         return;
       }
       if (documentType === 'RIS') {
@@ -713,7 +699,7 @@ window.IMS.pageFeatures.push(() => {
           approvedBy,
           supplyOfficeHead,
           remarks: form.querySelector('textarea')?.value.trim() || ''
-        });
+        }, printWindow);
       } else {
         await printInventoryTemplate({
           type: documentType,
@@ -725,7 +711,7 @@ window.IMS.pageFeatures.push(() => {
           requestedBy,
           requestingAccount,
           supplyOfficeHead
-        });
+        }, printWindow);
       }
       return;
     }
@@ -823,12 +809,25 @@ window.IMS.pageFeatures.push(() => {
   document.querySelectorAll('[data-issue-document]').forEach(button => {
     button.addEventListener('click', () => {
       const type = button.dataset.issueDocument;
-      const operation = type === 'asset-code' ? printSelectedAssetCode() : printSupplyDocument(type);
+      const needsPopup = type === 'form' || type === 'ris';
+      const printWindow = needsPopup ? window.open('about:blank', '_blank') : null;
+      if (needsPopup && !printWindow) {
+        showToast('Allow pop-ups to open and print the selected official form.');
+        return;
+      }
+      if (printWindow) {
+        printWindow.opener = null;
+        printWindow.document.body.textContent = 'Preparing the official form...';
+      }
+      const operation = type === 'asset-code'
+        ? printSelectedAssetCode()
+        : printSupplyDocument(type, printWindow);
       operation.catch(error => {
+        if (printWindow && !printWindow.closed) printWindow.close();
         console.error('Could not generate the requested print document.', error);
         const documentType = getIssueDocumentType(selectedItem);
         const documentName = type === 'asset-code'
-          ? documentType === 'PAR' ? 'the QR code' : 'the barcode'
+          ? 'the QR code'
           : officialFormNames[documentType] || 'official form';
         showToast(`Could not create the ${documentName}: ${error.message}`);
       });

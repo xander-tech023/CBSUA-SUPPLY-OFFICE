@@ -1,3 +1,5 @@
+import { Html5QrcodeScanner } from 'html5-qrcode';
+
 const statusMessage = document.getElementById('scannerStatus');
 const detailsSection = document.getElementById('assetDetails');
 const cameraPanel = document.getElementById('cameraPanel');
@@ -6,8 +8,7 @@ let cameraScanner = null;
 
 function showStatus(message, isError = false) {
   statusMessage.textContent = message;
-  statusMessage.classList.toggle('border-red-300', isError);
-  statusMessage.classList.toggle('text-red-700', isError);
+  statusMessage.classList.toggle('scanner-error', isError);
 }
 
 function decodeAssetPayload(encoded) {
@@ -22,6 +23,27 @@ function decodeAssetPayload(encoded) {
   return payload;
 }
 
+function formatAssetDate(value) {
+  const text = String(value || '');
+  const datePart = /^\d{4}-\d{2}-\d{2}/.exec(text)?.[0];
+  if (!datePart) return text;
+  const date = new Date(`${datePart}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return text;
+  return new Intl.DateTimeFormat('en-PH', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  }).format(date);
+}
+
+function formatAssetAmount(value) {
+  if (value === undefined || value === null || value === '') return '';
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(amount)
+    : String(value);
+}
+
 function renderAsset(asset) {
   const fields = [
     ['Classification', asset.classification],
@@ -30,17 +52,17 @@ function renderAsset(asset) {
     ['Quantity', [asset.quantity, asset.unit].filter(Boolean).join(' ')],
     ['Property number', asset.propertyNumber],
     ['Estimated useful life', asset.estimatedUsefulLifeYears && `${asset.estimatedUsefulLifeYears} years`],
-    ['Date acquired', asset.dateAcquired],
-    ['Amount', asset.amount],
-    ['Unit cost', asset.unitCost],
+    ['Date acquired', formatAssetDate(asset.dateAcquired)],
+    ['Amount', formatAssetAmount(asset.amount)],
+    ['Unit cost', formatAssetAmount(asset.unitCost)],
     ['Supplier', asset.supplier],
-    ['Delivery receipt date', asset.deliveryReceiptDate],
+    ['Delivery receipt date', formatAssetDate(asset.deliveryReceiptDate)],
     ['P.O. No.', asset.purchaseOrderNumber],
-    ['P.O. date', asset.purchaseOrderDate],
+    ['P.O. date', formatAssetDate(asset.purchaseOrderDate)],
     ['IAR No.', asset.iarNumber],
-    ['IAR date', asset.iarDate],
+    ['IAR date', formatAssetDate(asset.iarDate)],
     ['Fund Cluster', asset.fundCluster],
-    ['Issued on', asset.issuedOn],
+    ['Issued on', formatAssetDate(asset.issuedOn)],
     ['Issuance reference', asset.issuanceReference]
   ];
 
@@ -48,15 +70,14 @@ function renderAsset(asset) {
   document.getElementById('assetName').textContent = asset.itemName;
   document.getElementById('assetCode').textContent = asset.itemCode;
   detailList.replaceChildren();
-  fields.filter(([, value]) => value).forEach(([label, value]) => {
+  fields.filter(([, value]) => value !== undefined && value !== null && value !== '').forEach(([label, value]) => {
     const row = document.createElement('div');
-    row.className = 'min-w-0';
     const term = document.createElement('dt');
-    term.className = 'text-xs text-cbsua-muted';
+    term.className = 'scanner-detail-label';
     term.textContent = label;
     const description = document.createElement('dd');
-    description.className = 'mt-1 whitespace-pre-line break-words text-sm font-medium';
-    description.textContent = value;
+    description.className = 'scanner-detail-value';
+    description.textContent = String(value);
     row.append(term, description);
     detailList.append(row);
   });
@@ -66,19 +87,19 @@ function renderAsset(asset) {
 }
 
 async function startCameraScanner() {
-  if (!window.Html5QrcodeScanner) {
-    showStatus('The camera scanner could not load. Check your internet connection and reload.', true);
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    showStatus('Camera scanning requires a secure HTTPS connection. Open this page using the public HTTPS address configured for the Supply Office.', true);
     return;
   }
   cameraPanel.classList.remove('hidden');
   detailsSection.classList.add('hidden');
   showStatus('Allow camera access to scan an asset QR code.');
 
-  cameraScanner = new window.Html5QrcodeScanner('qrReader', {
+  cameraScanner = new Html5QrcodeScanner('qrReader', {
     fps: 10,
     qrbox: { width: 250, height: 250 }
   }, false);
-  cameraScanner.render(decodedText => {
+  cameraScanner.render(async decodedText => {
     let destination;
     try {
       destination = new URL(decodedText);
@@ -86,12 +107,18 @@ async function startCameraScanner() {
       showStatus('This QR code is not a valid CBSUA asset link.', true);
       return;
     }
-    if (destination.origin !== location.origin || destination.pathname !== location.pathname
-      || !destination.searchParams.has('asset')) {
+    const encodedAsset = destination.searchParams.get('asset');
+    if (destination.pathname !== location.pathname || !encodedAsset) {
       showStatus('This QR code is not a CBSUA asset link.', true);
       return;
     }
-    location.assign(destination.href);
+    try {
+      const asset = decodeAssetPayload(encodedAsset);
+      await cameraScanner.clear();
+      renderAsset(asset);
+    } catch (error) {
+      showStatus(error.message || 'This QR code contains invalid asset details.', true);
+    }
   }, () => {});
 }
 

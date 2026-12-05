@@ -58,6 +58,9 @@ function profileFromRow(row) {
   return {
     id: row.id,
     username: row.username,
+    firstName: row.first_name,
+    middleName: row.middle_name || '',
+    surname: row.surname,
     name: [row.first_name, row.middle_name, row.surname].filter(Boolean).join(' '),
     title: row.position || '',
     role: row.role,
@@ -336,8 +339,8 @@ async function enforceOfficeItemQuota(connection, officeId, item, quantity, year
 }
 
 async function setOfficeItemQuota(connection, record, user) {
-  if (user.role !== 'admin') {
-    throw new ApiError(403, 'Only an administrator can assign office request allocations.');
+  if (!['admin', 'staff'].includes(user.role)) {
+    throw new ApiError(403, 'Only Supply Office staff can assign office request allocations.');
   }
   const [calendarRows] = await connection.execute(
     'SELECT YEAR(CURRENT_DATE()) AS allocation_year'
@@ -826,7 +829,7 @@ async function updateSupplier(connection, supplierCode, changes) {
 }
 
 async function setRequestStatus(connection, requestId, status, user) {
-  if (user.role !== 'admin') throw new ApiError(403, 'Only the Supply Office head can review requests.');
+  if (!['admin', 'staff'].includes(user.role)) throw new ApiError(403, 'Only Supply Office staff can review requests.');
   if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose a valid request status.');
   const [requests] = await connection.execute(
     'SELECT id, status, item_id, quantity FROM stock_requests WHERE request_code = ? FOR UPDATE',
@@ -1160,6 +1163,55 @@ async function updateProfileEmployeeId(pool, user, employeeId) {
   return normalized;
 }
 
+async function updateOwnAccountProfile(pool, user, changes) {
+  const firstName = String(changes.firstName || '').trim();
+  const middleName = String(changes.middleName || '').trim();
+  const surname = String(changes.surname || '').trim();
+  const username = String(changes.username || '').trim().toLowerCase();
+  const currentPassword = changes.currentPassword;
+  if (!firstName || !surname || !username
+    || !/^[A-Za-z0-9._-]{4,30}$/.test(username)
+    || !/^[A-Za-zÑñ .'-]{2,40}$/.test(firstName)
+    || !/^[A-Za-zÑñ .'-]{2,40}$/.test(surname)
+    || (middleName && !/^[A-Za-zÑñ .'-]{1,40}$/.test(middleName))) {
+    throw new ApiError(400, 'Enter a valid first name, middle name, surname, and username.');
+  }
+  if (typeof currentPassword !== 'string' || !currentPassword) {
+    throw new ApiError(400, 'Enter your current password to save account changes.');
+  }
+
+  await withTransaction(pool, async connection => {
+    const [rows] = await connection.execute(
+      'SELECT password_hash FROM users WHERE id = ? AND is_active = 1 FOR UPDATE',
+      [user.id]
+    );
+    if (!rows[0] || !rows[0].password_hash
+      || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
+      throw new ApiError(401, 'Your current password is incorrect.');
+    }
+    try {
+      await connection.execute(
+        'UPDATE users SET first_name = ?, middle_name = ?, surname = ?, username = ? WHERE id = ?',
+        [firstName, middleName || null, surname, username, user.id]
+      );
+    } catch (error) {
+      if (getErrorCode(error) === 'ER_DUP_ENTRY') {
+        throw new ApiError(409, 'That username is already in use.');
+      }
+      throw error;
+    }
+  });
+
+  const [rows] = await pool.execute(
+    `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
+            u.position, u.email, o.name AS office, o.office_code
+       FROM users u LEFT JOIN offices o ON o.id = u.office_id
+      WHERE u.id = ? AND u.is_active = 1 LIMIT 1`,
+    [user.id]
+  );
+  return profileFromRow(rows[0]);
+}
+
 function validateRegistration(registration) {
   const firstName = String(registration.firstName || '').trim();
   const middleName = String(registration.middleName || '').trim();
@@ -1197,13 +1249,18 @@ function validateRegistration(registration) {
   if (!/^[^\s@]+@cbsua\.edu\.ph$/.test(email) || email.length > 254) {
     throw new ApiError(400, 'Use an email address ending in @cbsua.edu.ph.');
   }
+  validatePassword(password);
+  if (registration.acceptedTerms !== true) throw new ApiError(400, 'You must accept the Terms and Conditions to create an account.');
+  return { firstName, middleName, surname, employeeId, username, position, office, email, password };
+}
+
+function validatePassword(password) {
   if (typeof password !== 'string' || password.length < 8 || password.length > 64
     || Buffer.byteLength(password, 'utf8') > 72
     || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
     throw new ApiError(400, 'Password must be 8-64 characters and contain at least one letter and one number.');
   }
-  if (registration.acceptedTerms !== true) throw new ApiError(400, 'You must accept the Terms and Conditions to create an account.');
-  return { firstName, middleName, surname, employeeId, username, position, office, email, password };
+  return password;
 }
 
 function validateInstitutionalEmail(value) {
@@ -1251,14 +1308,29 @@ function createVerificationTransporter() {
   };
 }
 
-async function sendEmailVerification(pool, email) {
+async function sendEmailVerification(
+  pool,
+  email,
+  options: {
+    allowedExistingUserId?: number | string;
+    forceSend?: boolean;
+    purpose?: string;
+    subject?: string;
+  } = {}
+): Promise<{ verified: boolean; alreadyInUse?: boolean }> {
   const otpSecret = getEmailOtpSecret();
+  const allowedExistingUserId = options.allowedExistingUserId;
+  const forceSend = options.forceSend === true;
+  const purpose = options.purpose || 'account';
   const ticket = await withTransaction(pool, async connection => {
     const [existingUsers] = await connection.execute(
       'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
       [email]
     );
-    if (existingUsers[0]) return { alreadyInUse: true };
+    if (existingUsers[0]
+      && String(existingUsers[0].id) !== String(allowedExistingUserId ?? '')) {
+      return { alreadyInUse: true };
+    }
 
     const [rows] = await connection.execute(
       `SELECT verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE) AS already_verified,
@@ -1266,7 +1338,7 @@ async function sendEmailVerification(pool, email) {
          FROM email_verifications WHERE email = ? FOR UPDATE`,
       [email]
     );
-    if (rows[0]?.already_verified) return { alreadyVerified: true };
+    if (rows[0]?.already_verified && !forceSend) return { alreadyVerified: true };
     if (rows[0]?.rate_limited) {
       throw new ApiError(429, 'Wait one minute before requesting another verification code.');
     }
@@ -1285,18 +1357,17 @@ async function sendEmailVerification(pool, email) {
     return { code, codeHash };
   });
 
-  if (ticket.alreadyInUse || ticket.alreadyVerified) {
-    return { verified: Boolean(ticket.alreadyVerified) };
-  }
+  if (ticket.alreadyInUse) return { verified: false, alreadyInUse: true };
+  if (ticket.alreadyVerified) return { verified: true };
 
   try {
     const { transporter, from } = createVerificationTransporter();
     await transporter.sendMail({
       from,
       to: email,
-      subject: 'CBSUA Supply Office account verification',
-      text: `Your CBSUA Supply Office verification code is ${ticket.code}. It expires in 10 minutes. If you did not request this code, you can ignore this message.`,
-      html: `<p>Your CBSUA Supply Office verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${ticket.code}</p><p>It expires in 10 minutes. If you did not request this code, you can ignore this message.</p>`
+      subject: options.subject || 'CBSUA Supply Office account verification',
+      text: `Your CBSUA Supply Office ${purpose} verification code is ${ticket.code}. It expires in 10 minutes. If you did not request this code, you can ignore this message.`,
+      html: `<p>Your CBSUA Supply Office ${purpose} verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${ticket.code}</p><p>It expires in 10 minutes. If you did not request this code, you can ignore this message.</p>`
     });
   } catch (error) {
     await pool.execute(
@@ -1311,8 +1382,9 @@ async function sendEmailVerification(pool, email) {
   return { verified: false };
 }
 
-async function verifyEmailCode(pool, email, code) {
+async function verifyEmailCode(pool, email, code, options: { requireCode?: boolean } = {}) {
   if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'Enter the six-digit verification code.');
+  const requireCode = options.requireCode === true;
   const otpSecret = getEmailOtpSecret();
   const result = await withTransaction(pool, async connection => {
     const [rows] = await connection.execute(
@@ -1322,7 +1394,7 @@ async function verifyEmailCode(pool, email, code) {
       [email]
     );
     const verification = rows[0];
-    if (verification?.already_verified) return { verified: true };
+    if (verification?.already_verified && !requireCode) return { verified: true };
     if (!verification || verification.expired || !verification.code_hash) {
       return { verified: false, error: 'Request a new verification code and try again.' };
     }
@@ -1363,6 +1435,57 @@ async function verifyEmailCode(pool, email, code) {
   });
   if (!result.verified) throw new ApiError(400, result.error);
   return { verified: true };
+}
+
+function registeredInstitutionalEmail(value) {
+  const email = String(value || '').trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@]+@cbsua\.edu\.ph$/.test(email)) {
+    throw new ApiError(409, 'A valid institutional email is not registered for this account. Contact an administrator.');
+  }
+  return email;
+}
+
+function maskInstitutionalEmail(email) {
+  const [localPart, domain] = email.split('@');
+  return `${localPart.slice(0, 1)}***@${domain}`;
+}
+
+async function findPasswordChangeAccount(pool, usernameValue, currentPassword) {
+  const username = String(usernameValue || '').trim().toLowerCase();
+  if (!username || typeof currentPassword !== 'string' || !currentPassword) {
+    throw new ApiError(400, 'Enter your username and current password.');
+  }
+  const [accounts] = await pool.execute(
+    'SELECT id, email, password_hash, is_active FROM users WHERE LOWER(username) = ? LIMIT 1',
+    [username]
+  );
+  const account = accounts[0];
+  if (!account || !account.is_active || !account.password_hash
+    || !(await bcrypt.compare(currentPassword, account.password_hash))) {
+    throw new ApiError(401, 'Username or current password is incorrect.');
+  }
+  return { ...account, email: registeredInstitutionalEmail(account.email) };
+}
+
+async function findApprovedPasswordResetAccount(pool, usernameValue) {
+  const username = String(usernameValue || '').trim().toLowerCase();
+  if (!username) throw new ApiError(400, 'Enter the username for the account.');
+  const [accounts] = await pool.execute(
+    'SELECT id, email, role FROM users WHERE LOWER(username) = ? AND is_active = 1 LIMIT 1',
+    [username]
+  );
+  const account = accounts[0];
+  if (!account || !['staff', 'end-user'].includes(account.role)) {
+    throw new ApiError(404, 'No eligible account was found for this reset request.');
+  }
+  const [requests] = await pool.execute(
+    `SELECT id FROM password_reset_requests
+      WHERE user_id = ? AND status = 'Approved'
+      ORDER BY requested_at DESC LIMIT 1`,
+    [account.id]
+  );
+  if (!requests[0]) throw new ApiError(409, 'This password reset request has not been approved.');
+  return { ...account, email: registeredInstitutionalEmail(account.email) };
 }
 
 async function fetchAccountById(pool, id) {
@@ -1421,6 +1544,87 @@ function registerDatabaseApi(app, pool) {
     );
     issueCookie(response, request, token, maxAge, remember);
     response.json({ ok: true, user: profileFromRow(account) });
+  }));
+
+  app.post('/api/auth/change-password', route(async (request, response) => {
+    const username = String(request.body?.username || '').trim().toLowerCase();
+    const currentPassword = request.body?.currentPassword;
+    const newPassword = validatePassword(request.body?.newPassword);
+    if (!username || typeof currentPassword !== 'string' || !currentPassword) {
+      throw new ApiError(400, 'Enter your username and current password.');
+    }
+    if (newPassword === currentPassword) {
+      throw new ApiError(400, 'Choose a new password different from your current password.');
+    }
+
+    await withTransaction(pool, async connection => {
+      const [accounts] = await connection.execute(
+        'SELECT id, email, password_hash, is_active FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1 FOR UPDATE',
+        [username]
+      );
+      const account = accounts[0];
+      if (!account || !account.is_active || !account.password_hash
+        || !(await bcrypt.compare(currentPassword, account.password_hash))) {
+        throw new ApiError(401, 'Username or current password is incorrect.');
+      }
+      const email = registeredInstitutionalEmail(account.email);
+      const [verifications] = await connection.execute(
+        `SELECT email FROM email_verifications
+          WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+          FOR UPDATE`,
+        [email]
+      );
+      if (!verifications[0]) {
+        throw new ApiError(403, 'Verify your institutional email before changing your password.');
+      }
+
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      await connection.execute(
+        'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
+        [passwordHash, account.id]
+      );
+      await connection.execute(
+        `UPDATE password_reset_requests SET status = 'Completed', completed_at = NOW()
+          WHERE user_id = ? AND status IN ('Pending', 'Approved')`,
+        [account.id]
+      );
+      await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+      await connection.execute(
+        'UPDATE email_verifications SET verified_at = NULL WHERE email = ?',
+        [email]
+      );
+    });
+
+    response.json({ ok: true });
+  }));
+
+  app.post('/api/auth/change-password/email-verification/send', route(async (request, response) => {
+    const account = await findPasswordChangeAccount(
+      pool,
+      request.body?.username,
+      request.body?.currentPassword
+    );
+    const result = await sendEmailVerification(pool, account.email, {
+      allowedExistingUserId: account.id,
+      forceSend: true,
+      purpose: 'password change',
+      subject: 'CBSUA Supply Office password change verification'
+    });
+    if (result.alreadyInUse) {
+      throw new ApiError(409, 'The registered institutional email could not be verified. Contact an administrator.');
+    }
+    response.json({ ok: true, maskedEmail: maskInstitutionalEmail(account.email) });
+  }));
+
+  app.post('/api/auth/change-password/email-verification/verify', route(async (request, response) => {
+    const account = await findPasswordChangeAccount(
+      pool,
+      request.body?.username,
+      request.body?.currentPassword
+    );
+    const code = String(request.body?.code || '').trim();
+    await verifyEmailCode(pool, account.email, code, { requireCode: true });
+    response.json({ ok: true, maskedEmail: maskInstitutionalEmail(account.email) });
   }));
 
   app.post('/api/auth/logout', route(async (request, response) => {
@@ -1531,6 +1735,11 @@ function registerDatabaseApi(app, pool) {
     response.json({ ok: true, employeeId });
   }));
 
+  app.put('/api/accounts/me/profile', authenticated, route(async (request, response) => {
+    const user = await updateOwnAccountProfile(pool, request.user, request.body || {});
+    response.json({ ok: true, user });
+  }));
+
   app.get('/api/records', authenticated, route(async (request, response) => {
     response.json({ records: await readRecords(pool, request.user) });
   }));
@@ -1603,7 +1812,7 @@ function registerDatabaseApi(app, pool) {
     const user = await findSession(pool, request);
     const username = String(request.query.username || '').trim().toLowerCase();
     if (!user && !username) throw new ApiError(401, 'Enter the account username to check reset status.');
-    if (user?.role === 'admin' && !username) {
+    if (['admin', 'staff'].includes(user?.role) && !username) {
       const [rows] = await pool.execute(
         `SELECT p.id, u.username, u.role,
                 CONCAT_WS(' ', u.first_name, NULLIF(u.middle_name, ''), u.surname) AS account_name,
@@ -1616,7 +1825,7 @@ function registerDatabaseApi(app, pool) {
         status: row.status, requestedAt: row.requested_at, reviewedAt: row.reviewed_at, completedAt: row.completed_at
       })) });
     }
-    if (user && user.role !== 'admin' && username !== user.username.toLowerCase()) {
+    if (user && !['admin', 'staff'].includes(user.role) && username !== user.username.toLowerCase()) {
       throw new ApiError(403, 'You can only check your own password reset status.');
     }
     const [rows] = await pool.execute(
@@ -1670,7 +1879,7 @@ function registerDatabaseApi(app, pool) {
     });
   }));
 
-  app.post('/api/password-resets/:id/review', authenticated, requireRoles('admin'), route(async (request, response) => {
+  app.post('/api/password-resets/:id/review', authenticated, requireRoles('admin', 'staff'), route(async (request, response) => {
     const status = request.body?.status;
     if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose Approved or Rejected.');
     await withTransaction(pool, async connection => {
@@ -1700,17 +1909,33 @@ function registerDatabaseApi(app, pool) {
     } });
   }));
 
+  app.post('/api/password-resets/email-verification/send', route(async (request, response) => {
+    const account = await findApprovedPasswordResetAccount(pool, request.body?.username);
+    const result = await sendEmailVerification(pool, account.email, {
+      allowedExistingUserId: account.id,
+      forceSend: true,
+      purpose: 'password change',
+      subject: 'CBSUA Supply Office password change verification'
+    });
+    if (result.alreadyInUse) {
+      throw new ApiError(409, 'The registered institutional email could not be verified. Contact an administrator.');
+    }
+    response.json({ ok: true, maskedEmail: maskInstitutionalEmail(account.email) });
+  }));
+
+  app.post('/api/password-resets/email-verification/verify', route(async (request, response) => {
+    const account = await findApprovedPasswordResetAccount(pool, request.body?.username);
+    const code = String(request.body?.code || '').trim();
+    await verifyEmailCode(pool, account.email, code, { requireCode: true });
+    response.json({ ok: true, maskedEmail: maskInstitutionalEmail(account.email) });
+  }));
+
   app.post('/api/password-resets/complete', route(async (request, response) => {
     const username = String(request.body?.username || '').trim().toLowerCase();
-    const password = request.body?.password;
-    if (typeof password !== 'string' || password.length < 8 || password.length > 64
-      || Buffer.byteLength(password, 'utf8') > 72
-      || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
-      throw new ApiError(400, 'Password must be 8-64 characters and contain at least one letter and one number.');
-    }
+    const password = validatePassword(request.body?.password);
     await withTransaction(pool, async connection => {
       const [accounts] = await connection.execute(
-        'SELECT id, role FROM users WHERE LOWER(username) = LOWER(?) AND is_active = 1 FOR UPDATE',
+        'SELECT id, email, role FROM users WHERE LOWER(username) = LOWER(?) AND is_active = 1 FOR UPDATE',
         [username]
       );
       const account = accounts[0];
@@ -1723,6 +1948,16 @@ function registerDatabaseApi(app, pool) {
         [account.id]
       );
       if (!requests[0]) throw new ApiError(409, 'This password reset request has not been approved.');
+      const email = registeredInstitutionalEmail(account.email);
+      const [verifications] = await connection.execute(
+        `SELECT email FROM email_verifications
+          WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
+          FOR UPDATE`,
+        [email]
+      );
+      if (!verifications[0]) {
+        throw new ApiError(403, 'Verify the registered institutional email before completing this password reset.');
+      }
       const passwordHash = await bcrypt.hash(password, 12);
       await connection.execute(
         'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
@@ -1733,6 +1968,10 @@ function registerDatabaseApi(app, pool) {
         [requests[0].id]
       );
       await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+      await connection.execute(
+        'UPDATE email_verifications SET verified_at = NULL WHERE email = ?',
+        [email]
+      );
     });
     response.json({ ok: true });
   }));

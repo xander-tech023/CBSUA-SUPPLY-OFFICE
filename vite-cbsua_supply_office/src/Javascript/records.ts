@@ -207,16 +207,16 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
   }
 
   function setOfficeItemQuota(quota) {
-    if (window.IMS.currentUser?.role !== 'admin') {
-      window.IMS.showToast('Only an administrator can assign office request allocations.');
+    if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
+      window.IMS.showToast('Only Supply Office staff can assign office request allocations.');
       return null;
     }
     return runMutation('set-office-item-quota', quota);
   }
 
   async function updateRequestStatus(requestId, status) {
-    if (window.IMS.currentUser?.role !== 'admin') {
-      window.IMS.showToast('Only the Supply Office head can review requests.');
+    if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
+      window.IMS.showToast('Only Supply Office staff can review requests.');
       return false;
     }
     return Boolean(await runMutation('update-request-status', { requestId, status }));
@@ -309,7 +309,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
       const actionCell = existingRow.cells[5];
       actionCell.replaceChildren();
       if (status === 'Pending') {
-        if (window.IMS.currentUser?.role === 'admin') {
+        if (['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
           const reviewButton = createElement('button', 'text-cbsua-primary hover:underline mr-2', 'Approve');
           reviewButton.type = 'button';
           reviewButton.dataset.requestAction = 'approve';
@@ -353,7 +353,7 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
       status));
     const actionCell = addCell('');
     if (status === 'Pending') {
-      if (window.IMS.currentUser?.role === 'admin') {
+      if (['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
         const reviewButton = createElement('button', 'text-cbsua-primary hover:underline mr-2', 'Approve');
         reviewButton.type = 'button';
         reviewButton.dataset.requestAction = 'approve';

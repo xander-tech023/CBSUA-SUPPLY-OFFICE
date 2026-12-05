@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Suppliers — CBSUA Supply IMS</title>
   <script type="module" src="../Javascript/records.ts"></script>
+  <script type="module" src="../Javascript/suppliers.ts"></script>
   <script type="module" src="../Javascript/accounts.ts"></script>
+  <script src="../../theme-init.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="module" src="../Javascript/react-loader.ts"></script>
   <script type="module" src="../Javascript/script.ts"></script>
@@ -96,14 +98,19 @@
         </div>
       </section>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 gap-6">
         <!-- Supplier List -->
-        <div class="lg:col-span-2 stat-card">
+        <div class="stat-card">
           <div class="flex justify-between items-center mb-4">
             <h5 class="font-semibold">Registered suppliers</h5>
             <p id="supplierRecordCount" class="text-sm text-cbsua-muted">0 supplier records</p>
           </div>
-          
+          <div class="relative mb-4">
+            <label class="sr-only" for="supplierSearch">Search suppliers</label>
+            <svg viewBox="0 0 24 24" class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 fill-none stroke-cbsua-muted stroke-[1.8]" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>
+            <input id="supplierSearch" type="search" autocomplete="off" placeholder="Search supplier name, category, contact, phone, or email..." class="w-full rounded-lg border border-cbsua-border py-2.5 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" />
+          </div>
+          <p id="supplierSearchEmpty" hidden class="py-8 text-center text-sm text-cbsua-muted" role="status" aria-live="polite"></p>
           <div id="supplierCardList" class="space-y-4">
             <!-- Supplier Card 1 -->
             <div class="border border-cbsua-border rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
@@ -191,19 +198,6 @@
                 <a href="#" class="ml-auto text-cbsua-primary hover:underline">Edit →</a>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- Quick Info Panel -->
-        <div class="space-y-6">
-          <div class="stat-card bg-cbsua-light border-cbsua-primary/20">
-            <h5 class="font-semibold mb-3">About this directory</h5>
-            <p class="text-sm text-cbsua-muted mb-3">Supplier records link to inventory items and receiving transactions.</p>
-            <ul class="text-sm space-y-2 text-cbsua-muted">
-              <li>✓ A supplier cannot be deleted if referenced in stock records</li>
-              <li>✓ Mark as inactive instead of removing</li>
-              <li>✓ Contact details are for internal reference only</li>
-            </ul>
           </div>
         </div>
       </div>

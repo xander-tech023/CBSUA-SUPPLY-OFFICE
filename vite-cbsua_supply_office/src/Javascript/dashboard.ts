@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const notificationBadge = document.getElementById('notificationBadge');
   const notificationSummary = document.getElementById('notificationSummary');
   const notificationList = document.getElementById('notificationList');
-  let canManagePasswordResets = window.IMS.currentUser?.role === 'admin';
+  let canManagePasswordResets = ['admin', 'staff'].includes(window.IMS.currentUser?.role || '');
   const canvas = document.getElementById('stockChart');
   const chartDescription = canvas?.closest('.stat-card')?.querySelector('p.text-xs');
   const demandCanvas = document.getElementById('dashboardMovementChart');
@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const exportDailyReport = document.getElementById('exportDailyReport');
   const stats = [...document.querySelectorAll('main .stat-card')].slice(0, 4);
   const transactionBody = document.querySelector('#transactions tbody');
-  const attentionList = document.querySelector('main .grid.grid-cols-1.lg\\:grid-cols-3 > .stat-card:last-child .space-y-3');
+  const attentionBody = document.getElementById('dashboardAttentionBody');
   let chart = null;
   let demandChart = null;
   let demandChartUnavailableMessageShown = false;
@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.addEventListener('ims:password-reset-updated', renderPasswordResetNotifications);
   window.addEventListener('ims:current-user-ready', event => {
-    canManagePasswordResets = event.detail?.role === 'admin';
+    canManagePasswordResets = ['admin', 'staff'].includes(event.detail?.role || '');
     renderPasswordResetNotifications();
   });
   renderPasswordResetNotifications();
@@ -382,7 +382,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const values = [
       [items.length, `${items.filter(item => item.quantity > 0).length} stocked, ${items.filter(item => item.quantity <= 0).length} out of stock`],
       [pending, 'Awaiting your review'],
-      [lowStock, 'At or below 25% of opening stock'],
+      [lowStock, 'On-hand at or below 25% of starting quantity'],
       [expiring, 'Review batches before issuance']
     ];
     stats.forEach((card, index) => {
@@ -399,8 +399,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.querySelector('.dashboard-metrics')?.setAttribute('aria-busy', 'false');
 
-    if (attentionList) {
-      attentionList.replaceChildren();
+    if (attentionBody) {
+      attentionBody.replaceChildren();
       const lowStockItems = items
         .filter(window.IMS.isLowStock)
         .sort((a, b) => {
@@ -411,23 +411,28 @@ document.addEventListener('DOMContentLoaded', () => {
             || a.name.localeCompare(b.name);
         });
       lowStockItems.slice(0, 5).forEach(item => {
-        const card = document.createElement('div');
-        card.className = 'bg-amber-50 border-amber-400 border-l-4 p-3 rounded-r-lg';
+        const row = document.createElement('article');
+        row.className = 'flex min-w-0 items-center justify-between gap-3 rounded-lg border border-cbsua-border/50 p-3';
         const name = document.createElement('p');
-        name.className = 'font-medium text-sm';
+        name.className = 'min-w-0 break-words font-medium';
         name.textContent = item.name;
+        const stock = document.createElement('div');
+        stock.className = 'shrink-0 text-right';
+        const remaining = document.createElement('p');
+        remaining.className = 'text-sm font-semibold text-cbsua-primary';
+        remaining.textContent = `${Number(item.quantity).toLocaleString()} ${item.unit || 'units'} remaining`;
         const status = document.createElement('p');
         status.className = 'text-xs text-cbsua-muted';
-        const percentRemaining = Math.round(Number(item.quantity) / Number(item.initialQuantity) * 100);
-        status.textContent = `Low stock · ${item.quantity} ${item.unit} · ${percentRemaining}% of opening quantity`;
-        card.append(name, status);
-        attentionList.append(card);
+        status.textContent = 'Low stock';
+        stock.append(remaining, status);
+        row.append(name, stock);
+        attentionBody.append(row);
       });
       if (!lowStockItems.length) {
         const message = document.createElement('p');
-        message.className = 'text-sm text-cbsua-muted';
+        message.className = 'rounded-lg border border-cbsua-border/50 py-3 text-sm text-cbsua-muted';
         message.textContent = 'No stock alerts. Inventory is in good standing.';
-        attentionList.append(message);
+        attentionBody.append(message);
       }
     }
 

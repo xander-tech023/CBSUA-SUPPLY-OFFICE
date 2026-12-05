@@ -579,16 +579,189 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   function openSettings() {
     dialogTitle.textContent = 'Settings';
-    dialogDescription.textContent = 'View your account and manage workspace preferences.';
+    dialogDescription.textContent = 'Update your account and manage workspace preferences.';
     dialogContent.replaceChildren();
     const accountHeading = createElement('h3', 'text-base font-semibold text-gray-900 dark:text-gray-100', 'Account information');
-    const accountInfo = createElement('div', 'rounded-lg border border-gray-200 p-3 dark:border-gray-700');
-    accountInfo.append(
-      createElement('p', 'font-medium text-gray-900 dark:text-gray-100', `${currentUser.name} · ${currentUser.role}`),
-      createElement('p', 'mt-1 text-xs text-gray-500 dark:text-gray-300', `Username: ${currentUser.username}`),
-      createElement('p', 'mt-2 text-xs text-gray-500 dark:text-gray-300', 'Password changes are completed through approved administrator reset requests.')
-    );
-    dialogContent.append(accountHeading, accountInfo);
+    const accountForm = createElement('form', 'space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700');
+    accountForm.noValidate = true;
+    const addAccountInput = (form, labelText, id, type, value, options = {}) => {
+      const wrapper = createElement('div');
+      const label = createElement('label', 'mb-1 block font-medium text-gray-900 dark:text-gray-100', labelText);
+      label.htmlFor = id;
+      const input = createElement('input', 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100');
+      input.id = id;
+      input.type = type;
+      input.value = value || '';
+      input.required = options.required !== false;
+      if (options.maxLength) input.maxLength = options.maxLength;
+      if (options.minLength) input.minLength = options.minLength;
+      if (options.pattern) input.pattern = options.pattern;
+      input.autocomplete = options.autocomplete || 'off';
+      wrapper.append(label, input);
+      form.append(wrapper);
+      return input;
+    };
+    addAccountInput(accountForm, 'First name', 'ims-account-first-name', 'text', currentUser.firstName, {
+      maxLength: 40, minLength: 2, pattern: "[A-Za-zÑñ .'-]+", autocomplete: 'given-name'
+    });
+    addAccountInput(accountForm, 'Middle name (optional)', 'ims-account-middle-name', 'text', currentUser.middleName, {
+      required: false, maxLength: 40, minLength: 1, pattern: "[A-Za-zÑñ .'-]*", autocomplete: 'additional-name'
+    });
+    addAccountInput(accountForm, 'Surname', 'ims-account-surname', 'text', currentUser.surname, {
+      maxLength: 40, minLength: 2, pattern: "[A-Za-zÑñ .'-]+", autocomplete: 'family-name'
+    });
+    addAccountInput(accountForm, 'Username', 'ims-account-username', 'text', currentUser.username, {
+      maxLength: 30, minLength: 4, pattern: '[A-Za-z0-9._-]+', autocomplete: 'username'
+    });
+    const profilePassword = addAccountInput(accountForm, 'Current password to confirm changes', 'ims-profile-current-password', 'password', '', {
+      maxLength: 64, autocomplete: 'current-password'
+    });
+    const accountFeedback = createElement('p', 'text-xs text-cbsua-muted');
+    accountFeedback.setAttribute('aria-live', 'polite');
+    accountFeedback.textContent = 'Your name and username changes apply to this account only.';
+    const saveProfile = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Save account details');
+    saveProfile.type = 'submit';
+    accountForm.append(accountFeedback, saveProfile);
+    accountForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!accountForm.reportValidity()) return;
+      saveProfile.disabled = true;
+      try {
+        const user = await window.IMS.accounts.updateOwnProfile({
+          firstName: accountForm.querySelector('#ims-account-first-name').value.trim(),
+          middleName: accountForm.querySelector('#ims-account-middle-name').value.trim(),
+          surname: accountForm.querySelector('#ims-account-surname').value.trim(),
+          username: accountForm.querySelector('#ims-account-username').value.trim(),
+          currentPassword: profilePassword.value
+        });
+        profilePassword.value = '';
+        accountFeedback.className = 'text-xs text-green-700';
+        accountFeedback.textContent = 'Account name and username saved.';
+        showToast('Account details updated.');
+        accountForm.querySelector('#ims-account-username').value = user.username;
+      } catch (error) {
+        accountFeedback.className = 'text-xs text-red-600';
+        accountFeedback.textContent = error.message || 'Account details could not be updated.';
+      } finally {
+        saveProfile.disabled = false;
+      }
+    });
+    dialogContent.append(accountHeading, accountForm);
+
+    const passwordHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Change password');
+    const passwordForm = createElement('form', 'space-y-3');
+    passwordForm.noValidate = true;
+    const currentPassword = addAccountInput(passwordForm, 'Current password', 'ims-settings-current-password', 'password', '', {
+      maxLength: 64, autocomplete: 'current-password'
+    });
+    const passwordFeedback = createElement('p', 'text-xs text-cbsua-muted');
+    passwordFeedback.setAttribute('aria-live', 'polite');
+    passwordFeedback.textContent = 'Verify your registered institutional email before changing your password.';
+    const sendCode = createElement('button', 'rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light dark:border-gray-600', 'Send verification code');
+    sendCode.type = 'button';
+    const codePanel = createElement('div', 'hidden space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700');
+    const emailCode = addAccountInput(codePanel, 'Six-digit email code', 'ims-settings-email-code', 'text', '', {
+      maxLength: 6, minLength: 6, pattern: '[0-9]{6}', autocomplete: 'one-time-code'
+    });
+    emailCode.inputMode = 'numeric';
+    const verifyCode = createElement('button', 'rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light dark:border-gray-600', 'Verify email');
+    verifyCode.type = 'button';
+    codePanel.append(verifyCode);
+    const newPassword = addAccountInput(passwordForm, 'New password', 'ims-settings-new-password', 'password', '', {
+      maxLength: 64, minLength: 8, autocomplete: 'new-password'
+    });
+    const confirmPassword = addAccountInput(passwordForm, 'Confirm new password', 'ims-settings-confirm-password', 'password', '', {
+      maxLength: 64, minLength: 8, autocomplete: 'new-password'
+    });
+    const savePassword = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Change password');
+    savePassword.type = 'submit';
+    passwordForm.append(passwordFeedback, sendCode, codePanel, savePassword);
+    let emailVerified = false;
+    const resetPasswordVerification = () => {
+      emailVerified = false;
+      emailCode.value = '';
+      emailCode.disabled = false;
+      codePanel.classList.add('hidden');
+      verifyCode.disabled = false;
+      sendCode.disabled = false;
+      sendCode.textContent = 'Send verification code';
+    };
+    currentPassword.addEventListener('input', resetPasswordVerification);
+    emailCode.addEventListener('input', () => {
+      emailCode.value = emailCode.value.replace(/\D/g, '').slice(0, 6);
+    });
+    sendCode.addEventListener('click', async () => {
+      if (!currentPassword.value) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = 'Enter your current password before requesting a code.';
+        return;
+      }
+      sendCode.disabled = true;
+      try {
+        const result = await window.IMS.accounts.sendPasswordChangeEmailCode(currentUser.username, currentPassword.value);
+        codePanel.classList.remove('hidden');
+        sendCode.textContent = 'Resend verification code';
+        passwordFeedback.className = 'text-xs text-cbsua-muted';
+        passwordFeedback.textContent = `A code was sent to ${result.maskedEmail}. It expires in 10 minutes.`;
+      } catch (error) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = error.message || 'The verification code could not be sent.';
+      } finally {
+        sendCode.disabled = false;
+      }
+    });
+    verifyCode.addEventListener('click', async () => {
+      if (!/^\d{6}$/.test(emailCode.value)) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = 'Enter the six-digit code sent to your institutional email.';
+        return;
+      }
+      verifyCode.disabled = true;
+      try {
+        await window.IMS.accounts.verifyPasswordChangeEmailCode(currentUser.username, currentPassword.value, emailCode.value);
+        emailVerified = true;
+        emailCode.disabled = true;
+        sendCode.disabled = true;
+        sendCode.textContent = 'Email verified';
+        passwordFeedback.className = 'text-xs text-green-700';
+        passwordFeedback.textContent = 'Email verified. You can now change your password.';
+      } catch (error) {
+        verifyCode.disabled = false;
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = error.message || 'The email could not be verified.';
+      }
+    });
+    newPassword.addEventListener('input', () => {
+      if (confirmPassword.value) {
+        confirmPassword.setCustomValidity(confirmPassword.value !== newPassword.value ? 'Passwords do not match.' : '');
+      }
+    });
+    confirmPassword.addEventListener('input', () => {
+      confirmPassword.setCustomValidity(confirmPassword.value !== newPassword.value ? 'Passwords do not match.' : '');
+    });
+    passwordForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!emailVerified) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = 'Verify your institutional email before changing your password.';
+        return;
+      }
+      if (!passwordForm.reportValidity()) return;
+      savePassword.disabled = true;
+      try {
+        await window.IMS.accounts.changePassword(currentUser.username, currentPassword.value, newPassword.value);
+        passwordFeedback.className = 'text-xs text-green-700';
+        passwordFeedback.textContent = 'Password changed. Sign in again with your new password.';
+        showToast('Password changed. Please sign in again with your new password.');
+        window.setTimeout(() => window.location.assign('index.html'), 1200);
+      } catch (error) {
+        savePassword.disabled = false;
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = error.message || 'The password could not be changed.';
+      }
+    });
+    dialogContent.append(passwordHeading, passwordForm);
+
     const appearanceHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Appearance');
     dialogContent.append(appearanceHeading);
     const addSetting = (labelText, id, options) => {
@@ -753,7 +926,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
       if (target.matches('[data-request-action]')) {
-        if (currentUser.role !== 'admin') return showToast('Only the Supply Office head can review requests.');
+        if (!['admin', 'staff'].includes(currentUser.role)) return showToast('Only Supply Office staff can review requests.');
         const row = target.closest('tr');
         const requestCard = target.closest('[data-request-card]');
         const requestId = row?.dataset.requestId || requestCard?.dataset.requestId;
@@ -861,7 +1034,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (label.includes('history') || label.includes('transactions')) {
           location.href = 'dashboard.html#transactions';
         } else if (label.includes('Review')) {
-          if (currentUser.role !== 'admin') return showToast('Only the Supply Office head can review requests.');
+          if (!['admin', 'staff'].includes(currentUser.role)) return showToast('Only Supply Office staff can review requests.');
           const row = target.closest('tr'), requestId = row?.cells[0]?.innerText.trim().split('\n')[0];
           const request = getLocalRecords('requests').find(entry => entry.id === requestId);
           if (row && request) showConfirmation(
@@ -1190,6 +1363,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   applyTailwindUtilities();
   buildSidebar();
+  window.addEventListener('ims:current-user-ready', event => {
+    const user = event.detail || currentUser;
+    const header = document.querySelector('main .mb-8');
+    const profile = header?.querySelector('[class*="sm:block"]');
+    const name = profile?.querySelector('p');
+    const title = profile?.querySelector('p + p');
+    const avatar = profile?.previousElementSibling;
+    if (name) name.textContent = user.name;
+    if (title) title.textContent = user.title;
+    if (avatar) avatar.textContent = user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  });
   function updatePendingCount() {
     const badge = document.querySelector('#sidebar nav a[href="stock_request.html"] span');
     if (badge) badge.textContent = String(getLocalRecords('requests').filter(request => request.status === 'Pending').length);

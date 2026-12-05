@@ -110,16 +110,21 @@ window.IMS.pageFeatures.push(() => {
   }
 
   exportButton?.addEventListener('click', () => {
-    const visibleRows = [...table.rows].filter(row => !row.hidden && row.cells.length >= 5);
+    const tableElement = table.closest('table');
+    const headings = [...(tableElement?.querySelectorAll('thead th') || [])]
+      .map(heading => heading.innerText.trim())
+      .filter(heading => heading.toLowerCase() !== 'action');
+    const visibleRows = [...table.rows]
+      .filter(row => !row.hidden && row.cells.length >= headings.length);
     if (!visibleRows.length) return showToast('There are no requests matching the current filters.');
     const escapeCell = value => {
-      const text = String(value).replace(/\s*\n\s*/g, ' — ');
+      const text = String(value).replace(/[\r\n\t]+/g, ' — ').replace(/ {2,}/g, ' ').trim();
       const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
       return `"${safeText.replace(/"/g, '""')}"`;
     };
     const csv = [
-      ['Request / Date', 'Office / Recipient', 'Item / Quantity / Generated references', 'Handler', 'Status'],
-      ...visibleRows.map(row => [...row.cells].slice(0, 5).map(cell => cell.innerText))
+      headings,
+      ...visibleRows.map(row => [...row.cells].slice(0, headings.length).map(cell => cell.innerText))
     ].map(values => values.map(escapeCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');

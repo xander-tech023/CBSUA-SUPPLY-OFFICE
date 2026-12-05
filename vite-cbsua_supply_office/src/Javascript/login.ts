@@ -13,12 +13,26 @@ export function initializeLogin() {
   const errorMessage = document.getElementById('loginErr');
   const loginHeading = document.getElementById('loginHeading');
   const registrationForm = document.getElementById('registrationForm');
+  const loginLayout = document.querySelector('.login-layout');
   const showRegistration = document.getElementById('showRegistration');
   const showLogin = document.getElementById('showLogin');
   const confirmPassword = document.getElementById('confirmPassword');
   const registrationPassword = document.getElementById('registerPassword');
   const registrationErr = document.getElementById('registrationErr');
   const registrationSuccess = document.getElementById('registrationSuccess');
+  const selfServiceChangePasswordForm = document.getElementById('selfServiceChangePasswordForm');
+  const selfServiceChangePasswordErr = document.getElementById('selfServiceChangePasswordErr');
+  const selfChangeUsername = document.getElementById('selfChangeUsername');
+  const currentAccountPassword = document.getElementById('currentAccountPassword');
+  const selfChangeEmailFeedback = document.getElementById('selfChangeEmailFeedback');
+  const sendSelfChangeEmailCode = document.getElementById('sendSelfChangeEmailCode');
+  const selfChangeEmailCodePanel = document.getElementById('selfChangeEmailCodePanel');
+  const selfChangeEmailCode = document.getElementById('selfChangeEmailCode');
+  const verifySelfChangeEmailCode = document.getElementById('verifySelfChangeEmailCode');
+  const selfServiceNewPassword = document.getElementById('selfServiceNewPassword');
+  const confirmSelfServiceNewPassword = document.getElementById('confirmSelfServiceNewPassword');
+  const forgotCurrentPassword = document.getElementById('forgotCurrentPassword');
+  const cancelSelfServiceChangePassword = document.getElementById('cancelSelfServiceChangePassword');
   const resetPasswordRequestForm = document.getElementById('resetPasswordRequestForm');
   const resetPasswordRequestErr = document.getElementById('resetPasswordRequestErr');
   const showResetPassword = document.getElementById('showResetPassword');
@@ -29,7 +43,14 @@ export function initializeLogin() {
   const confirmNewAccountPassword = document.getElementById('confirmNewAccountPassword');
   const changePasswordErr = document.getElementById('changePasswordErr');
   const changePasswordUsername = document.getElementById('changePasswordUsername');
+  const approvedResetEmailFeedback = document.getElementById('approvedResetEmailFeedback');
+  const sendApprovedResetEmailCode = document.getElementById('sendApprovedResetEmailCode');
+  const approvedResetEmailCodePanel = document.getElementById('approvedResetEmailCodePanel');
+  const approvedResetEmailCode = document.getElementById('approvedResetEmailCode');
+  const verifyApprovedResetEmailCode = document.getElementById('verifyApprovedResetEmailCode');
   let approvedResetUsername = '';
+  let selfChangeEmailVerified = false;
+  let approvedResetEmailVerified = false;
 
   const officeSelect = document.getElementById('registerOffice');
   const positionSelect = document.getElementById('registerPosition');
@@ -41,6 +62,42 @@ export function initializeLogin() {
   const emailVerificationCode = document.getElementById('emailVerificationCode');
   const verifyEmailCode = document.getElementById('verifyEmailCode');
   let verifiedEmail = '';
+
+  function setPasswordVerificationFeedback(element, message, tone = 'neutral') {
+    element.textContent = message;
+    element.className = `text-xs mb-2 ${
+      tone === 'error' ? 'text-red-600' : tone === 'success' ? 'text-blue-600' : 'text-cbsua-muted'
+    }`;
+  }
+
+  function resetSelfChangeEmailVerification() {
+    selfChangeEmailVerified = false;
+    selfChangeEmailCode.value = '';
+    selfChangeEmailCode.disabled = false;
+    selfChangeEmailCodePanel.classList.add('hidden');
+    sendSelfChangeEmailCode.disabled = false;
+    sendSelfChangeEmailCode.textContent = 'Send verification code';
+    verifySelfChangeEmailCode.disabled = false;
+    setPasswordVerificationFeedback(
+      selfChangeEmailFeedback,
+      'Verify the institutional email registered to your account before changing your password.'
+    );
+  }
+
+  function resetApprovedResetEmailVerification() {
+    approvedResetEmailVerified = false;
+    approvedResetEmailCode.value = '';
+    approvedResetEmailCode.disabled = false;
+    approvedResetEmailCodePanel.classList.add('hidden');
+    sendApprovedResetEmailCode.disabled = false;
+    sendApprovedResetEmailCode.textContent = 'Send verification code';
+    verifyApprovedResetEmailCode.disabled = false;
+    setPasswordVerificationFeedback(
+      approvedResetEmailFeedback,
+      'Verify the institutional email registered to your account before continuing.'
+    );
+  }
+
   if (officeSelect) {
     [...officeSelect.options].forEach(option => {
       if (!option.value) return;
@@ -157,30 +214,203 @@ export function initializeLogin() {
   function setChangePasswordMode(enabled, username) {
     if (enabled) registrationSuccess.classList.add('hidden');
     approvedResetUsername = enabled ? username : '';
+    loginLayout?.classList.toggle('is-changing-password', enabled);
+    loginLayout?.classList.remove('is-registering');
     loginForm?.classList.toggle('hidden', enabled);
     registrationForm?.classList.toggle('hidden', true);
+    selfServiceChangePasswordForm?.classList.toggle('hidden', true);
     resetPasswordRequestForm?.classList.toggle('hidden', true);
     changePasswordForm?.classList.toggle('hidden', !enabled);
     loginHeading?.classList.toggle('hidden', enabled);
     if (enabled) {
+      changePasswordForm.reset();
+      changePasswordErr.classList.add('hidden');
+      resetApprovedResetEmailVerification();
       changePasswordUsername.textContent = `@${username}`;
-      newAccountPassword.focus();
+      sendApprovedResetEmailCode.focus();
     }
   }
 
   function setResetPasswordMode(requesting) {
     if (requesting) registrationSuccess.classList.add('hidden');
+    loginLayout?.classList.remove('is-changing-password');
     loginForm?.classList.toggle('hidden', requesting);
     registrationForm?.classList.toggle('hidden', true);
+    selfServiceChangePasswordForm?.classList.toggle('hidden', true);
     resetPasswordRequestForm?.classList.toggle('hidden', !requesting);
     changePasswordForm?.classList.toggle('hidden', true);
     loginHeading?.classList.toggle('hidden', requesting);
     if (requesting) document.getElementById('resetUsername')?.focus();
   }
 
+  function setSelfServiceChangePasswordMode(enabled) {
+    if (enabled) registrationSuccess.classList.add('hidden');
+    loginLayout?.classList.toggle('is-changing-password', enabled);
+    loginLayout?.classList.remove('is-registering');
+    loginForm?.classList.toggle('hidden', enabled);
+    registrationForm?.classList.toggle('hidden', true);
+    selfServiceChangePasswordForm?.classList.toggle('hidden', !enabled);
+    resetPasswordRequestForm?.classList.toggle('hidden', true);
+    changePasswordForm?.classList.toggle('hidden', true);
+    loginHeading?.classList.toggle('hidden', enabled);
+    if (enabled) {
+      resetSelfChangeEmailVerification();
+      if (selfChangeUsername.value) currentAccountPassword.focus();
+      else selfChangeUsername.focus();
+    } else {
+      resetSelfChangeEmailVerification();
+    }
+  }
+
+  selfChangeUsername?.addEventListener('input', resetSelfChangeEmailVerification);
+  currentAccountPassword?.addEventListener('input', resetSelfChangeEmailVerification);
+  selfChangeEmailCode?.addEventListener('input', () => {
+    selfChangeEmailCode.value = selfChangeEmailCode.value.replace(/\D/g, '').slice(0, 6);
+  });
+  sendSelfChangeEmailCode?.addEventListener('click', async () => {
+    const username = selfChangeUsername.value.trim().toLowerCase();
+    const currentPassword = currentAccountPassword.value;
+    if (!username || !currentPassword) {
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        'Enter your username and current password before requesting a code.',
+        'error'
+      );
+      return;
+    }
+
+    sendSelfChangeEmailCode.disabled = true;
+    sendSelfChangeEmailCode.textContent = 'Sending code...';
+    try {
+      const result = await window.IMS.accounts.sendPasswordChangeEmailCode(username, currentPassword);
+      sendSelfChangeEmailCode.textContent = 'Resend verification code';
+      selfChangeEmailCodePanel.classList.remove('hidden');
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        `A code was sent to ${result.maskedEmail}. It expires in 10 minutes.`
+      );
+      selfChangeEmailCode.focus();
+    } catch (error) {
+      sendSelfChangeEmailCode.textContent = 'Send verification code';
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        error.message || 'The verification code could not be sent.',
+        'error'
+      );
+    } finally {
+      sendSelfChangeEmailCode.disabled = false;
+    }
+  });
+  verifySelfChangeEmailCode?.addEventListener('click', async () => {
+    const username = selfChangeUsername.value.trim().toLowerCase();
+    const currentPassword = currentAccountPassword.value;
+    const code = selfChangeEmailCode.value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        'Enter the six-digit code sent to your institutional email.',
+        'error'
+      );
+      return;
+    }
+    verifySelfChangeEmailCode.disabled = true;
+    try {
+      await window.IMS.accounts.verifyPasswordChangeEmailCode(username, currentPassword, code);
+      selfChangeEmailVerified = true;
+      selfChangeEmailCode.disabled = true;
+      sendSelfChangeEmailCode.disabled = true;
+      sendSelfChangeEmailCode.textContent = 'Email verified';
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        'Institutional email verified. You can now change your password.',
+        'success'
+      );
+    } catch (error) {
+      setPasswordVerificationFeedback(
+        selfChangeEmailFeedback,
+        error.message || 'The institutional email could not be verified.',
+        'error'
+      );
+      verifySelfChangeEmailCode.disabled = false;
+    }
+  });
+
+  approvedResetEmailCode?.addEventListener('input', () => {
+    approvedResetEmailCode.value = approvedResetEmailCode.value.replace(/\D/g, '').slice(0, 6);
+  });
+  sendApprovedResetEmailCode?.addEventListener('click', async () => {
+    sendApprovedResetEmailCode.disabled = true;
+    sendApprovedResetEmailCode.textContent = 'Sending code...';
+    try {
+      const result = await window.IMS.accounts.sendApprovedPasswordResetEmailCode(approvedResetUsername);
+      sendApprovedResetEmailCode.textContent = 'Resend verification code';
+      approvedResetEmailCodePanel.classList.remove('hidden');
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        `A code was sent to ${result.maskedEmail}. It expires in 10 minutes.`
+      );
+      approvedResetEmailCode.focus();
+    } catch (error) {
+      sendApprovedResetEmailCode.textContent = 'Send verification code';
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        error.message || 'The verification code could not be sent.',
+        'error'
+      );
+    } finally {
+      sendApprovedResetEmailCode.disabled = false;
+    }
+  });
+  verifyApprovedResetEmailCode?.addEventListener('click', async () => {
+    const code = approvedResetEmailCode.value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        'Enter the six-digit code sent to your institutional email.',
+        'error'
+      );
+      return;
+    }
+    verifyApprovedResetEmailCode.disabled = true;
+    try {
+      await window.IMS.accounts.verifyApprovedPasswordResetEmailCode(approvedResetUsername, code);
+      approvedResetEmailVerified = true;
+      approvedResetEmailCode.disabled = true;
+      sendApprovedResetEmailCode.disabled = true;
+      sendApprovedResetEmailCode.textContent = 'Email verified';
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        'Institutional email verified. You can now set a new password.',
+        'success'
+      );
+      newAccountPassword.focus();
+    } catch (error) {
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        error.message || 'The institutional email could not be verified.',
+        'error'
+      );
+      verifyApprovedResetEmailCode.disabled = false;
+    }
+  });
+
   showResetPassword?.addEventListener('click', () => {
+    selfServiceChangePasswordForm.reset();
+    resetSelfChangeEmailVerification();
+    selfServiceChangePasswordErr.classList.add('hidden');
+    selfChangeUsername.value = document.getElementById('username').value.trim().toLowerCase();
+    setSelfServiceChangePasswordMode(true);
+  });
+  cancelSelfServiceChangePassword?.addEventListener('click', () => {
+    selfServiceChangePasswordForm.reset();
+    setSelfServiceChangePasswordMode(false);
+  });
+  forgotCurrentPassword?.addEventListener('click', () => {
     resetPasswordRequestForm.reset();
     resetPasswordRequestErr.classList.add('hidden');
+    document.getElementById('resetUsername').value = selfChangeUsername.value.trim().toLowerCase();
+    selfServiceChangePasswordForm.reset();
+    resetSelfChangeEmailVerification();
     setResetPasswordMode(true);
   });
   cancelResetPassword?.addEventListener('click', () => setResetPasswordMode(false));
@@ -220,7 +450,63 @@ export function initializeLogin() {
     }
   });
 
-  cancelChangePassword?.addEventListener('click', () => setChangePasswordMode(false));
+  cancelChangePassword?.addEventListener('click', () => {
+    changePasswordForm.reset();
+    resetApprovedResetEmailVerification();
+    setChangePasswordMode(false);
+  });
+
+  confirmSelfServiceNewPassword?.addEventListener('input', () => {
+    confirmSelfServiceNewPassword.setCustomValidity(
+      confirmSelfServiceNewPassword.value !== selfServiceNewPassword.value
+        ? 'Passwords do not match.'
+        : ''
+    );
+  });
+  selfServiceNewPassword?.addEventListener('input', () => {
+    if (confirmSelfServiceNewPassword.value) {
+      confirmSelfServiceNewPassword.setCustomValidity(
+        confirmSelfServiceNewPassword.value !== selfServiceNewPassword.value
+          ? 'Passwords do not match.'
+          : ''
+      );
+    }
+  });
+  selfServiceChangePasswordForm?.addEventListener('submit', async event => {
+    event.preventDefault();
+    selfServiceChangePasswordErr.classList.add('hidden');
+    if (!selfChangeEmailVerified) {
+      selfServiceChangePasswordErr.textContent = 'Verify your institutional email before changing your password.';
+      selfServiceChangePasswordErr.classList.remove('hidden');
+      return;
+    }
+    if (!selfServiceChangePasswordForm.checkValidity()) {
+      selfServiceChangePasswordForm.reportValidity();
+      return;
+    }
+    const username = selfChangeUsername.value.trim().toLowerCase();
+    const submitButton = selfServiceChangePasswordForm.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    try {
+      await window.IMS.accounts.changePassword(
+        username,
+        currentAccountPassword.value,
+        selfServiceNewPassword.value
+      );
+      selfServiceChangePasswordForm.reset();
+      resetSelfChangeEmailVerification();
+      setSelfServiceChangePasswordMode(false);
+      document.getElementById('username').value = username;
+      registrationSuccess.className = 'text-green-700 text-sm mt-3 text-center';
+      registrationSuccess.textContent = 'Password changed. Sign in with your new password.';
+      registrationSuccess.classList.remove('hidden');
+    } catch (error) {
+      selfServiceChangePasswordErr.textContent = error.message || 'The password could not be changed.';
+      selfServiceChangePasswordErr.classList.remove('hidden');
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
 
   confirmNewAccountPassword?.addEventListener('input', () => {
     confirmNewAccountPassword.setCustomValidity(
@@ -238,6 +524,14 @@ export function initializeLogin() {
   changePasswordForm?.addEventListener('submit', event => {
     event.preventDefault();
     changePasswordErr.classList.add('hidden');
+    if (!approvedResetEmailVerified) {
+      setPasswordVerificationFeedback(
+        approvedResetEmailFeedback,
+        'Verify your institutional email before changing your password.',
+        'error'
+      );
+      return;
+    }
     if (!changePasswordForm.checkValidity()) {
       changePasswordForm.reportValidity();
       return;
@@ -246,6 +540,7 @@ export function initializeLogin() {
     window.IMS.accounts.resetPassword(username, newAccountPassword.value)
       .then(() => {
         changePasswordForm.reset();
+        resetApprovedResetEmailVerification();
         setChangePasswordMode(false);
         document.getElementById('username').value = username;
         registrationSuccess.className = 'text-green-700 text-sm mt-3 text-center';
@@ -259,6 +554,8 @@ export function initializeLogin() {
   });
 
   function setAccountMode(registering) {
+    loginLayout?.classList.toggle('is-registering', registering);
+    loginLayout?.classList.remove('is-changing-password');
     loginForm?.classList.toggle('hidden', registering);
     registrationForm?.classList.toggle('hidden', !registering);
     showRegistration?.classList.toggle('hidden', registering);

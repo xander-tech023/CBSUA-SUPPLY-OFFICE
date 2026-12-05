@@ -7,82 +7,76 @@
   <script type="module" src="../Javascript/records.ts"></script>
   <script type="module" src="../Javascript/accounts.ts"></script>
   <!-- Tailwind CSS -->
+  <script src="../../theme-init.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="module" src="../Javascript/react-loader.ts"></script>
   <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
 </head>
 
-<body class="font-sans min-h-screen">
-  <div class="login-layout flex flex-col lg:flex-row min-h-screen">
-    
-    <!-- Left Brand Panel -->
-    <div class="login-brand-panel bg-cbsua-dark text-white p-8 lg:w-1/2 flex flex-col justify-center">
-      <div class="w-full max-w-xl mx-auto">
-        <div class="flex items-center gap-3 mb-8">
-          <img src="../Image/logo.png" alt="CBSUA Logo" class="w-16 h-auto" />
+<body class="font-sans min-h-screen login-page">
+  <main class="login-layout">
+    <section class="login-brand-panel">
+      <div class="login-brand-content">
+        <div class="login-university">
+          <img src="../Image/logo.png" alt="Round Central Bicol State University of Agriculture seal on a dark background: yellow and green emblem with a torch in a triangle, crossed wheat leaves, and the text 1918 in a circular border." class="login-logo" style="mix-blend-mode: darken; isolation: isolate; border-radius: 50%; clip-path: circle(50%);" />
           <div>
-            <h5 class="font-semibold">Central Bicol State University of Agriculture</h5>
-            <p class="opacity-75 text-sm">Sipocot Campus</p>
+            <p class="login-university-name">Central Bicol State University of Agriculture</p>
+            <p class="login-campus-name">Sipocot Campus</p>
           </div>
         </div>
-        <p class="uppercase text-sm opacity-75 mb-2">Supply Office · Internal Operations</p>
-        <div class="mb-6 h-[3px] w-[60px] bg-[#D4AF37]"></div>
-        <h1 class="font-bold leading-tight mb-4" style="font-size: var(--heading-font-size, clamp(2.3rem, 5vw, 2rem));">
-          CBSUA SUPPLY<br />
-          INVENTORY<br />
-          MANAGEMENT<br />
-          SYSTEM
-        </h1>
-        <p class="opacity-80 leading-relaxed max-w-sm" style="font-size: var(--body-font-size, 0.875rem);">
-          This system is for the Supply Office only and this is for a centralized workspace at Central Bicol State University of Agriculture – Sipocot Campus for responsible inventory, traceable issuance, and better service to every office in the campus.
+        <p class="login-kicker">Supply Office <span aria-hidden="true">·</span> Campus Operations</p>
+        <h1 class="login-title" style="font-size: clamp(1.75rem, 3vw, 3.5rem);">CBSUA SUPPLY OFFICE<br /><span>Inventory Management System</span></h1>
+        <p class="login-description">
+          A secure workspace for responsible inventory management, traceable issuance, and timely service across the Sipocot Campus.
         </p>
+        <p class="login-brand-footer">@One CBSUA</p>
       </div>
-    </div>
+    </section>
 
-    <!-- Right Login Panel -->
-    <div class="login-form-panel bg-white p-8 lg:w-1/2 flex flex-col justify-center">
-      <div class="max-w-md w-full mx-auto">
+    <section class="login-form-panel" aria-labelledby="loginTitle">
+      <div class="login-card">
         <div id="loginHeading">
-          <h2 class="text-2xl font-bold mb-2">Log In</h2>
-          <p class="text-cbsua-muted mb-6">Sign in to the Supply Office Inventory Management System.</p>
+          <p class="login-card-kicker">Secure workspace</p>
+          <h2 id="loginTitle" class="login-card-title">Welcome back</h2>
+          <p class="login-card-description">Sign in to your Supply Office account.</p>
         </div>
 
         <form id="loginForm" class="login-form text-start">
           <div>
-            <label class="block font-medium mb-2" for="username">Username *</label>
+            <label class="login-label" for="username">Username</label>
             <input
               type="text" id="username" autocomplete="username"
               class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary"
-              placeholder="Enter your username" required />
+              placeholder="Enter your username" aria-required="true" required />
             <p class="text-red-500 text-sm mt-1 hidden" id="userErr">Please enter your username or email.</p>
           </div>
 
           <div>
-            <label class="block font-medium mb-2" for="password">Password *</label>
-            <input type="password" id="password" autocomplete="current-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary" placeholder="Password" required />
+            <label class="login-label" for="password">Password</label>
+            <input type="password" id="password" autocomplete="current-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary" placeholder="Enter your password" aria-required="true" required />
             <p class="text-red-500 text-sm mt-1 hidden" id="passErr">Please enter your password.</p>
           </div>
 
-          <div class="flex justify-between items-center">
-            <label class="flex items-center gap-2 text-sm">
+          <div class="login-options">
+            <label class="login-remember">
               <input type="checkbox" id="rememberMe" checked class="accent-cbsua-primary" />
               Remember me
             </label>
-            <button type="button" id="showResetPassword" class="text-cbsua-primary text-sm font-medium hover:underline">
+            <button type="button" id="showResetPassword" class="login-link">
               Change password
             </button>
           </div>
 
           <p class="hidden text-red-600 text-sm" id="loginErr" role="alert"></p>
-          <button type="submit" class="w-full bg-cbsua-primary hover:bg-green-700 text-white py-3 rounded-lg font-medium transition-colors">
-            Sign in to workspace →
+          <button type="submit" class="login-submit">
+            Sign in
           </button>
-          <button type="button" id="showRegistration" class="w-full border border-cbsua-border text-cbsua-primary py-3 rounded-lg font-medium text-sm hover:bg-cbsua-light transition-colors">
+          <button type="button" id="showRegistration" class="login-register">
             Create an account
           </button>
-          <p class="text-cbsua-muted text-xs text-center mt-2">
-             @2026 Camara, Marcaida, San Juan. All rights reserved.
+          <p class="login-copyright">
+             © 2026 Camara, Marcaida, San Juan. All rights reserved.
           </p>
         </form>
 
@@ -223,10 +217,53 @@
           </button>
         </form>
 
+        <form id="selfServiceChangePasswordForm" class="login-form text-start hidden" novalidate>
+          <div>
+            <h2>Change password</h2>
+            <p class="text-cbsua-muted mb-1">Verify your current password, then choose a new password for your account.</p>
+          </div>
+          <div>
+            <label class="block font-medium mb-2" for="selfChangeUsername">Username *</label>
+            <input type="text" id="selfChangeUsername" name="username" autocomplete="username" minlength="4" maxlength="30" pattern="[A-Za-z0-9._\-]+" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Enter your username" required />
+          </div>
+          <div>
+            <label class="block font-medium mb-2" for="currentAccountPassword">Current password *</label>
+            <input type="password" id="currentAccountPassword" name="currentPassword" autocomplete="current-password" maxlength="64" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Enter your current password" required />
+          </div>
+          <div class="rounded-lg border border-cbsua-border bg-gray-50 p-4">
+            <h3 class="font-medium mb-1">Institutional email verification *</h3>
+            <p id="selfChangeEmailFeedback" class="text-cbsua-muted text-xs mb-2" aria-live="polite">Verify the institutional email registered to your account before changing your password.</p>
+            <button type="button" id="sendSelfChangeEmailCode" class="rounded-lg border border-cbsua-border px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light disabled:cursor-not-allowed disabled:opacity-50">
+              Send verification code
+            </button>
+            <div id="selfChangeEmailCodePanel" class="hidden mt-3">
+              <label class="block font-medium mb-2" for="selfChangeEmailCode">Email verification code *</label>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input type="text" id="selfChangeEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="min-w-0 flex-1 px-3 py-2 border border-cbsua-border rounded-lg" placeholder="6-digit code" />
+                <button type="button" id="verifySelfChangeEmailCode" class="rounded-lg bg-cbsua-primary px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
+                  Verify email
+                </button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block font-medium mb-2" for="selfServiceNewPassword">New password *</label>
+            <input type="password" id="selfServiceNewPassword" name="newPassword" minlength="8" maxlength="64" pattern="(?=.*[A-Za-z])(?=.*\d).{8,64}" autocomplete="new-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="At least 8 characters with a letter and number" required />
+          </div>
+          <div>
+            <label class="block font-medium mb-2" for="confirmSelfServiceNewPassword">Confirm new password *</label>
+            <input type="password" id="confirmSelfServiceNewPassword" name="confirmNewPassword" minlength="8" maxlength="64" autocomplete="new-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" placeholder="Re-enter your new password" required />
+          </div>
+          <p class="hidden text-red-600 text-sm" id="selfServiceChangePasswordErr" role="alert"></p>
+          <button type="submit" class="login-submit">Update password</button>
+          <button type="button" id="forgotCurrentPassword" class="login-link">Forgot your current password?</button>
+          <button type="button" id="cancelSelfServiceChangePassword" class="login-register">Back to log in</button>
+        </form>
+
         <form id="resetPasswordRequestForm" class="login-form text-start hidden" novalidate>
           <div>
-            <h2 class="text-2xl font-bold mb-2">Change password</h2>
-            <p class="text-cbsua-muted mb-1">Enter your username. If an administrator approved your request, you can set a new password. Otherwise, your request will be sent for approval.</p>
+            <h2 class="text-2xl font-bold mb-2">Request a password reset</h2>
+            <p class="text-cbsua-muted mb-1">If you cannot verify your current password, submit a request for administrator approval.</p>
           </div>
           <div>
             <label class="block font-medium mb-2" for="resetUsername">Username *</label>
@@ -245,6 +282,22 @@
           <div>
             <h2 class="text-2xl font-bold mb-2">Change password</h2>
             <p class="text-cbsua-muted mb-1">Create a new password for <strong id="changePasswordUsername"></strong>.</p>
+          </div>
+          <div class="rounded-lg border border-cbsua-border bg-gray-50 p-4">
+            <h3 class="font-medium mb-1">Institutional email verification *</h3>
+            <p id="approvedResetEmailFeedback" class="text-cbsua-muted text-xs mb-2" aria-live="polite">Verify the institutional email registered to your account before continuing.</p>
+            <button type="button" id="sendApprovedResetEmailCode" class="rounded-lg border border-cbsua-border px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light disabled:cursor-not-allowed disabled:opacity-50">
+              Send verification code
+            </button>
+            <div id="approvedResetEmailCodePanel" class="hidden mt-3">
+              <label class="block font-medium mb-2" for="approvedResetEmailCode">Email verification code *</label>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <input type="text" id="approvedResetEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="min-w-0 flex-1 px-3 py-2 border border-cbsua-border rounded-lg" placeholder="6-digit code" />
+                <button type="button" id="verifyApprovedResetEmailCode" class="rounded-lg bg-cbsua-primary px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
+                  Verify email
+                </button>
+              </div>
+            </div>
           </div>
           <div>
             <label class="block font-medium mb-2" for="newAccountPassword">New password *</label>
@@ -265,8 +318,8 @@
 
         <p class="hidden text-green-700 text-sm mt-3 text-center" id="registrationSuccess" role="status"></p>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 
 </body>
 <script type="module">

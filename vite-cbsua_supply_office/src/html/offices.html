@@ -6,6 +6,7 @@
   <title>Offices — CBSUA Supply IMS</title>
   <script type="module" src="../Javascript/records.ts"></script>
   <script type="module" src="../Javascript/accounts.ts"></script>
+  <script src="../../theme-init.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script type="module" src="../Javascript/react-loader.ts"></script>
   <script type="module" src="../Javascript/script.ts"></script>
@@ -364,7 +365,7 @@
       grid.innerHTML = visible.map(([name, type, officeId]) => {
         const initials = name.split(/[\s/]+/).filter(Boolean).slice(0, 2).map(word => word[0]).join("").replace(/[^A-Z]/gi, "").toUpperCase();
         const label = type.charAt(0).toUpperCase() + type.slice(1);
-        const allocationAction = window.IMS?.currentUser?.role === "admin"
+        const allocationAction = ["admin", "staff"].includes(window.IMS?.currentUser?.role || "")
           ? `<button type="button" class="office-quota-manage text-cbsua-primary font-medium hover:underline" data-office="${name}" data-office-id="${officeId}">Set item request limits</button>`
           : "";
         return `
@@ -432,7 +433,7 @@
     }
 
     function openOfficeQuota(officeName, officeId) {
-      if (window.IMS?.currentUser?.role !== "admin") return;
+      if (!["admin", "staff"].includes(window.IMS?.currentUser?.role || "")) return;
       const items = window.IMS.getLocalRecords("items");
       const selectedItemId = quotaItemSelect.value;
       quotaItemSelect.replaceChildren(...items.map(item => {
@@ -504,7 +505,7 @@
     });
     quotaForm.addEventListener("submit", async event => {
       event.preventDefault();
-      if (window.IMS?.currentUser?.role !== "admin") return;
+      if (!["admin", "staff"].includes(window.IMS?.currentUser?.role || "")) return;
       if (!quotaForm.reportValidity()) return;
       const itemId = quotaItemSelect.value;
       const officeId = document.getElementById("officeQuotaOfficeId").value;
