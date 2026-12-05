@@ -1,5 +1,20 @@
 import { apiRequest, jsonRequest } from './api-client.ts';
 
+const CONTACT_EMAIL_PATTERN = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$/i;
+
+export function isInstitutionalEmail(value) {
+  return /^[^\s@]+@cbsua\.edu\.ph$/i.test(String(value || '').trim());
+}
+
+export function isValidContactEmail(value) {
+  const email = String(value || '').trim();
+  return email.length <= 254 && CONTACT_EMAIL_PATTERN.test(email);
+}
+
+export function isPhilippineMobileNumber(value) {
+  return /^09\d{9}$/.test(String(value || '').trim());
+}
+
 window.IMS = window.IMS || {};
 
 (() => {
@@ -115,7 +130,7 @@ window.IMS = window.IMS || {};
     if (!getAllowedPositionsForOffice(office).includes(position)) {
       throw new Error('Select a position allowed for the selected office.');
     }
-    if (!/^[^\s@]+@cbsua\.edu\.ph$/.test(email) || email.length > 254) {
+    if (!isInstitutionalEmail(email) || email.length > 254) {
       throw new Error('Use an email address ending in @cbsua.edu.ph.');
     }
     if (!validatePassword(password)) {
@@ -169,6 +184,18 @@ window.IMS = window.IMS || {};
       }
       return apiRequest('/api/auth/change-password', jsonRequest('POST', {
         username: normalizedUsername,
+        currentPassword,
+        newPassword
+      }));
+    },
+    async changePasswordFromSettings(currentPassword, newPassword) {
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        throw new Error('Enter your current password.');
+      }
+      if (!validatePassword(newPassword)) {
+        throw new Error('Password must be 8-64 characters and contain at least one letter and one number.');
+      }
+      return apiRequest('/api/auth/settings/change-password', jsonRequest('POST', {
         currentPassword,
         newPassword
       }));

@@ -50,7 +50,7 @@ const officeNames = [
 ];
 
 async function initializeSchema(pool) {
-  const schema = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
+  const schema = fs.readFileSync(path.join(process.cwd(), 'database', 'schema.sql'), 'utf8');
   for (const statement of schema.split(/;\s*(?:\r?\n|$)/).map(value => value.trim()).filter(Boolean)) {
     await pool.query(statement);
   }
@@ -250,43 +250,72 @@ async function configureAccount(pool, role, envName, username, firstName, surnam
   console.log(`Created the initial ${role} account "${username}" using ${envName}.`);
 }
 
-async function initializeDatabase() {
+async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
+  const bootstrap = options.bootstrap !== false;
   if (!/^[A-Za-z0-9_]+$/.test(databaseName)) {
     throw new Error('DB_NAME may contain only letters, numbers, and underscores.');
   }
 
+  if (process.env.VERCEL && (!process.env.DB_HOST
+    || ['localhost', '127.0.0.1', '::1'].includes(process.env.DB_HOST.toLowerCase()))) {
+    throw new Error('Set DB_HOST to the externally reachable managed MySQL hostname for Vercel.');
+  }
+  if (process.env.DB_SSL && !['0', '1'].includes(process.env.DB_SSL)) {
+    throw new Error('DB_SSL must be set to 1 to enable TLS or 0 to disable it.');
+  }
+  const sslEnabled = process.env.DB_SSL === '1' || (Boolean(process.env.VERCEL) && process.env.DB_SSL !== '0');
+  const ssl = sslEnabled
+    ? {
+      rejectUnauthorized: true,
+      ca: process.env.DB_SSL_CA || undefined
+    }
+    : undefined;
   const connectionOptions = {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || ''
+    password: process.env.DB_PASSWORD || '',
+    ssl
   };
   if (!connectionOptions.user) {
-    throw new Error('Set DB_USER to the MySQL account configured in MySQL Workbench.');
+    throw new Error('Set DB_USER to the configured MySQL account.');
   }
   if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
     throw new Error('Set DB_PASSWORD to the MySQL account password; use an empty value only if that account has no password.');
   }
-  const connection = await mysql.createConnection(connectionOptions);
-  try {
-    await connection.query(
-      `CREATE DATABASE IF NOT EXISTS ${connection.escapeId(databaseName)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-    );
-  } finally {
-    await connection.end();
+  if (bootstrap) {
+    const connection = await mysql.createConnection(connectionOptions);
+    try {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS ${connection.escapeId(databaseName)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+      );
+    } finally {
+      await connection.end();
+    }
   }
 
+  const hasConfiguredLimit = Boolean(process.env.DB_CONNECTION_LIMIT);
+  const connectionLimit = hasConfiguredLimit
+    ? Number(process.env.DB_CONNECTION_LIMIT)
+    : (process.env.VERCEL ? 2 : 10);
+  if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 20) {
+    throw new Error('DB_CONNECTION_LIMIT must be a whole number between 1 and 20.');
+  }
   const pool = mysql.createPool({
     ...connectionOptions,
     database: databaseName,
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit,
     queueLimit: 0,
     dateStrings: true,
     decimalNumbers: true
   });
 
   try {
+    if (!bootstrap) {
+      await pool.query('SELECT 1');
+      return pool;
+    }
     await initializeSchema(pool);
     await pool.query(`CREATE TABLE IF NOT EXISTS record_sequences (
       sequence_key VARCHAR(80) NOT NULL,

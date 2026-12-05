@@ -9,7 +9,7 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
       credentials: 'same-origin'
     });
   } catch {
-    throw new Error('Could not connect to the API server. From the repository root, run "npm run start:local" and open http://127.0.0.1:3001/.');
+    throw new Error('Could not connect to the API server. Check your connection and try again. If the problem continues, contact the system administrator.');
   }
   const responseBody = await response.text();
   let payload;
@@ -19,7 +19,7 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
     const contentType = response.headers.get('content-type') || '';
     if (response.status >= 500 && !contentType.includes('application/json')) {
       throw new Error(
-        `The web server returned HTTP ${response.status} instead of the REST API response. Run "npm run start:local" from the repository root and open the URL it prints (normally http://127.0.0.1:3001/).`
+        `The server returned HTTP ${response.status} instead of an API response. Please try again; if the problem continues, contact the system administrator.`
       );
     }
     throw new Error('The server returned an invalid response.');

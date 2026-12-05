@@ -1,3 +1,5 @@
+import { isPhilippineMobileNumber, isValidContactEmail } from './accounts.ts';
+
 const currentPage = location.pathname.split('/').pop() || 'index.html';
 window.IMS = window.IMS || {};
 window.IMS.pageFeatures = window.IMS.pageFeatures || [];
@@ -10,24 +12,6 @@ try {
 } catch {
   // Let the regular preference initializer handle invalid or unavailable storage.
 }
-window.tailwind = window.tailwind || {};
-window.tailwind.config = {
-  darkMode: 'class',
-  theme: { extend: {
-    colors: {
-      'cbsua-dark': '#084236',
-      'cbsua-primary': '#166534',
-      'cbsua-light': '#E8F5E9',
-      'cbsua-pale': '#F0F7F0',
-      'cbsua-gold': '#D4AF37',
-      'cbsua-muted': '#6B7280',
-      'cbsua-border': '#E5E7EB',
-      'cbsua-warning': '#FFFBEB',
-      'cbsua-danger': '#FEF2F2'
-    },
-    fontFamily: { sans: ['system-ui', 'sans-serif'] }
-  } }
-};
 document.addEventListener('DOMContentLoaded', async () => {
   if (currentPage === 'index.html' || currentPage === 'navigation.html'
     || currentPage === 'asset_scanner.html') return;
@@ -515,8 +499,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     dialog.hidden = true;
     dialog.classList.add('hidden');
     dialog.classList.remove('grid');
+    dialogContent.replaceChildren();
+    dialogActions.replaceChildren();
     confirmationAction = null;
-    dialogOpener?.focus();
+    if (dialogOpener?.isConnected) dialogOpener.focus();
     dialogOpener = null;
   }
   function showDialog() {
@@ -613,12 +599,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     addAccountInput(accountForm, 'Username', 'ims-account-username', 'text', currentUser.username, {
       maxLength: 30, minLength: 4, pattern: '[A-Za-z0-9._-]+', autocomplete: 'username'
     });
+    if (['admin', 'staff'].includes(currentUser.role)) {
+      addAccountInput(accountForm, 'Employee ID (optional)', 'ims-account-employee-id', 'text', currentUser.employeeId, {
+        required: false, maxLength: 24, minLength: 3, pattern: '[A-Za-z0-9-]+', autocomplete: 'off'
+      });
+      addAccountInput(accountForm, 'Position', 'ims-account-position', 'text', currentUser.title, {
+        maxLength: 100, minLength: 2, autocomplete: 'organization-title'
+      });
+    }
     const profilePassword = addAccountInput(accountForm, 'Current password to confirm changes', 'ims-profile-current-password', 'password', '', {
       maxLength: 64, autocomplete: 'current-password'
     });
     const accountFeedback = createElement('p', 'text-xs text-cbsua-muted');
     accountFeedback.setAttribute('aria-live', 'polite');
-    accountFeedback.textContent = 'Your name and username changes apply to this account only.';
+    accountFeedback.textContent = 'Enter your current password to confirm these changes.';
     const saveProfile = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Save account details');
     saveProfile.type = 'submit';
     accountForm.append(accountFeedback, saveProfile);
@@ -632,12 +626,15 @@ document.addEventListener('DOMContentLoaded', async () => {
           middleName: accountForm.querySelector('#ims-account-middle-name').value.trim(),
           surname: accountForm.querySelector('#ims-account-surname').value.trim(),
           username: accountForm.querySelector('#ims-account-username').value.trim(),
+          ...(['admin', 'staff'].includes(currentUser.role) ? {
+            employeeId: accountForm.querySelector('#ims-account-employee-id').value.trim(),
+            position: accountForm.querySelector('#ims-account-position').value.trim()
+          } : {}),
           currentPassword: profilePassword.value
         });
         profilePassword.value = '';
         accountFeedback.className = 'text-xs text-green-700';
-        accountFeedback.textContent = 'Account name and username saved.';
-        showToast('Account details updated.');
+        accountFeedback.textContent = 'Your account details were saved.';
         accountForm.querySelector('#ims-account-username').value = user.username;
       } catch (error) {
         accountFeedback.className = 'text-xs text-red-600';
@@ -646,7 +643,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         saveProfile.disabled = false;
       }
     });
-    dialogContent.append(accountHeading, accountForm);
+    const accountDescription = createElement(
+      'p',
+      'text-sm text-cbsua-muted',
+      ['admin', 'staff'].includes(currentUser.role)
+        ? 'Edit your own name, username, employee ID, and position. Your role and office assignment are managed by an administrator. Your current password is required to save changes.'
+        : 'Edit your own name and username. Your current password is required to save changes.'
+    );
+    dialogContent.append(accountHeading, accountDescription, accountForm);
 
     const passwordHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Change password');
     const passwordForm = createElement('form', 'space-y-3');
@@ -656,17 +660,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const passwordFeedback = createElement('p', 'text-xs text-cbsua-muted');
     passwordFeedback.setAttribute('aria-live', 'polite');
-    passwordFeedback.textContent = 'Verify your registered institutional email before changing your password.';
-    const sendCode = createElement('button', 'rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light dark:border-gray-600', 'Send verification code');
-    sendCode.type = 'button';
-    const codePanel = createElement('div', 'hidden space-y-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700');
-    const emailCode = addAccountInput(codePanel, 'Six-digit email code', 'ims-settings-email-code', 'text', '', {
-      maxLength: 6, minLength: 6, pattern: '[0-9]{6}', autocomplete: 'one-time-code'
-    });
-    emailCode.inputMode = 'numeric';
-    const verifyCode = createElement('button', 'rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-cbsua-primary hover:bg-cbsua-light dark:border-gray-600', 'Verify email');
-    verifyCode.type = 'button';
-    codePanel.append(verifyCode);
+    passwordFeedback.textContent = 'Enter your current password to confirm this change.';
     const newPassword = addAccountInput(passwordForm, 'New password', 'ims-settings-new-password', 'password', '', {
       maxLength: 64, minLength: 8, autocomplete: 'new-password'
     });
@@ -675,62 +669,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const savePassword = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Change password');
     savePassword.type = 'submit';
-    passwordForm.append(passwordFeedback, sendCode, codePanel, savePassword);
-    let emailVerified = false;
-    const resetPasswordVerification = () => {
-      emailVerified = false;
-      emailCode.value = '';
-      emailCode.disabled = false;
-      codePanel.classList.add('hidden');
-      verifyCode.disabled = false;
-      sendCode.disabled = false;
-      sendCode.textContent = 'Send verification code';
-    };
-    currentPassword.addEventListener('input', resetPasswordVerification);
-    emailCode.addEventListener('input', () => {
-      emailCode.value = emailCode.value.replace(/\D/g, '').slice(0, 6);
-    });
-    sendCode.addEventListener('click', async () => {
-      if (!currentPassword.value) {
-        passwordFeedback.className = 'text-xs text-red-600';
-        passwordFeedback.textContent = 'Enter your current password before requesting a code.';
-        return;
-      }
-      sendCode.disabled = true;
-      try {
-        const result = await window.IMS.accounts.sendPasswordChangeEmailCode(currentUser.username, currentPassword.value);
-        codePanel.classList.remove('hidden');
-        sendCode.textContent = 'Resend verification code';
-        passwordFeedback.className = 'text-xs text-cbsua-muted';
-        passwordFeedback.textContent = `A code was sent to ${result.maskedEmail}. It expires in 10 minutes.`;
-      } catch (error) {
-        passwordFeedback.className = 'text-xs text-red-600';
-        passwordFeedback.textContent = error.message || 'The verification code could not be sent.';
-      } finally {
-        sendCode.disabled = false;
-      }
-    });
-    verifyCode.addEventListener('click', async () => {
-      if (!/^\d{6}$/.test(emailCode.value)) {
-        passwordFeedback.className = 'text-xs text-red-600';
-        passwordFeedback.textContent = 'Enter the six-digit code sent to your institutional email.';
-        return;
-      }
-      verifyCode.disabled = true;
-      try {
-        await window.IMS.accounts.verifyPasswordChangeEmailCode(currentUser.username, currentPassword.value, emailCode.value);
-        emailVerified = true;
-        emailCode.disabled = true;
-        sendCode.disabled = true;
-        sendCode.textContent = 'Email verified';
-        passwordFeedback.className = 'text-xs text-green-700';
-        passwordFeedback.textContent = 'Email verified. You can now change your password.';
-      } catch (error) {
-        verifyCode.disabled = false;
-        passwordFeedback.className = 'text-xs text-red-600';
-        passwordFeedback.textContent = error.message || 'The email could not be verified.';
-      }
-    });
+    passwordForm.append(passwordFeedback, savePassword);
     newPassword.addEventListener('input', () => {
       if (confirmPassword.value) {
         confirmPassword.setCustomValidity(confirmPassword.value !== newPassword.value ? 'Passwords do not match.' : '');
@@ -741,15 +680,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     passwordForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!emailVerified) {
-        passwordFeedback.className = 'text-xs text-red-600';
-        passwordFeedback.textContent = 'Verify your institutional email before changing your password.';
-        return;
-      }
       if (!passwordForm.reportValidity()) return;
       savePassword.disabled = true;
       try {
-        await window.IMS.accounts.changePassword(currentUser.username, currentPassword.value, newPassword.value);
+        await window.IMS.accounts.changePasswordFromSettings(currentPassword.value, newPassword.value);
         passwordFeedback.className = 'text-xs text-green-700';
         passwordFeedback.textContent = 'Password changed. Sign in again with your new password.';
         showToast('Password changed. Please sign in again with your new password.');
@@ -1069,6 +1003,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
+        if (!dialog.hidden) {
+          closeDialog();
+          return;
+        }
         setMenuOpen(false);
       }
     });
@@ -1078,6 +1016,49 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   // Form handlers
   function setupForms() {
+    const supplierForm = document.getElementById('supplierForm');
+    const supplierFormError = supplierForm?.querySelector('#supplierFormError');
+    const clearSupplierErrors = () => {
+      supplierForm?.querySelectorAll('[data-field-error]').forEach(error => {
+        error.textContent = '';
+        error.classList.add('hidden');
+      });
+      supplierForm?.querySelectorAll('[aria-invalid="true"]').forEach(input => {
+        input.removeAttribute('aria-invalid');
+        input.classList.remove('border-red-500');
+      });
+      if (supplierFormError) {
+        supplierFormError.textContent = '';
+        supplierFormError.classList.add('hidden');
+      }
+    };
+    const setSupplierFieldError = (name, message) => {
+      const input = supplierForm?.querySelector(`[name="${name}"]`);
+      const error = supplierForm?.querySelector(`[data-field-error="${name}"]`);
+      if (!input || !error) return;
+      input.setAttribute('aria-invalid', 'true');
+      input.classList.add('border-red-500');
+      error.textContent = message;
+      error.classList.remove('hidden');
+    };
+    supplierForm?.addEventListener('input', event => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return;
+      if (input.name === 'phoneNumber') input.value = input.value.replace(/\D/g, '').slice(0, 11);
+      supplierFormError?.classList.add('hidden');
+      const isValid = input.name === 'phoneNumber'
+        ? isPhilippineMobileNumber(input.value)
+        : input.name === 'emailAddress'
+          ? isValidContactEmail(input.value)
+          : Boolean(input.value.trim());
+      if (isValid) {
+        input.removeAttribute('aria-invalid');
+        input.classList.remove('border-red-500');
+        const error = supplierForm.querySelector(`[data-field-error="${input.name}"]`);
+        error?.classList.add('hidden');
+      }
+    });
+
     document.addEventListener('submit', async event => {
       const form = event.target;
       if (form.id === 'loginForm' || form.id === 'officeQuotaForm') return;
@@ -1243,15 +1224,35 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       if (form.id === 'supplierForm') {
         const fields = [...form.querySelectorAll('input, select, textarea')];
+        clearSupplierErrors();
         const supplier = {
           id: fields[0].value.trim(), name: fields[1].value.trim(), category: fields[2].value.trim(),
           contact: fields[3].value.trim(), phone: fields[4].value.trim(), email: fields[5].value.trim(), address: fields[6].value.trim()
         };
+        if (!supplier.name) setSupplierFieldError('supplierName', 'Enter the supplier business name.');
+        if (!supplier.contact) setSupplierFieldError('contactPerson', 'Enter the contact person.');
+        if (!isPhilippineMobileNumber(supplier.phone)) {
+          setSupplierFieldError('phoneNumber', 'Enter an 11-digit mobile number starting with 09.');
+        }
+        if (!isValidContactEmail(supplier.email)) {
+          setSupplierFieldError('emailAddress', 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.');
+        }
+        if (!supplier.address) setSupplierFieldError('supplierAddress', 'Enter the supplier address.');
+        const invalidSupplierField = form.querySelector('[aria-invalid="true"]');
+        if (invalidSupplierField) {
+          invalidSupplierField.focus();
+          return;
+        }
         const supplierBeingEdited = form.dataset.editingSupplier;
         if (getLocalRecords('suppliers').some(entry =>
           entry.id !== supplierBeingEdited
           && entry.name.toLowerCase() === supplier.name.toLowerCase())) {
-          return showToast('A supplier with this ID or name already exists.');
+          if (supplierFormError) {
+            supplierFormError.textContent = 'A supplier with this name already exists.';
+            supplierFormError.classList.remove('hidden');
+          }
+          fields[1].focus();
+          return;
         }
         const savedSupplier = supplierBeingEdited
           ? await updateSupplier(supplierBeingEdited, supplier)

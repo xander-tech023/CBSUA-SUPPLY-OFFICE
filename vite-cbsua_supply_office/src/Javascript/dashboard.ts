@@ -1,3 +1,5 @@
+import Chart from 'chart.js/auto';
+
 const reportHeaderUrl = new URL('../Image/form-header.png', import.meta.url).href;
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -22,7 +24,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const attentionBody = document.getElementById('dashboardAttentionBody');
   let chart = null;
   let demandChart = null;
-  let demandChartUnavailableMessageShown = false;
 
   function renderPasswordResetNotifications() {
     if (!notificationList || !notificationBadge || !notificationSummary) return;
@@ -223,17 +224,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (issuedTotal) issuedTotal.textContent = `${data.totalIssued.toLocaleString()}${unit}`;
     if (receivedTotal) receivedTotal.textContent = `${data.totalReceived.toLocaleString()}${unit}`;
     if (!demandCanvas) return;
-    if (!window.Chart) {
-      if (!demandChartUnavailableMessageShown) {
-        const message = document.createElement('p');
-        message.className = 'text-sm text-cbsua-muted';
-        message.textContent = 'Movement trend chart is unavailable offline.';
-        demandCanvas.replaceWith(message);
-        demandChartUnavailableMessageShown = true;
-      }
-      return;
-    }
-
     if (!demandChart) {
       demandChart = new Chart(demandCanvas, {
         type: 'line',
@@ -493,7 +483,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (requestNotice) requestNotice.textContent = `${pending} request${pending === 1 ? '' : 's'} ${pending === 1 ? 'is' : 'are'} waiting for review.`;
   }
 
-  if (canvas && window.Chart) {
+  if (canvas) {
     const data = getMovementData();
     chart = new Chart(canvas, {
       type: 'bar',
@@ -512,11 +502,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
     });
-  } else if (canvas) {
-    const message = document.createElement('p');
-    message.className = 'text-sm text-cbsua-muted';
-    message.textContent = 'Stock movement chart is unavailable offline.';
-    canvas.replaceWith(message);
   }
 
   window.addEventListener('ims:records-updated', update);

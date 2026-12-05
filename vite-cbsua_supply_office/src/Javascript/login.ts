@@ -1,3 +1,5 @@
+import { isInstitutionalEmail } from './accounts.ts';
+
 export function initializeLogin() {
   if (document.body.dataset.loginInitialized === 'true') return;
   document.body.dataset.loginInitialized = 'true';
@@ -125,10 +127,6 @@ export function initializeLogin() {
   }
   officeSelect?.addEventListener('change', refreshRegistrationPositions);
   refreshRegistrationPositions();
-
-  function isInstitutionalEmail(email) {
-    return /^[^\s@]+@cbsua\.edu\.ph$/i.test(String(email || '').trim());
-  }
 
   function renderEmailVerification() {
     const email = institutionalEmail?.value.trim().toLowerCase() || '';

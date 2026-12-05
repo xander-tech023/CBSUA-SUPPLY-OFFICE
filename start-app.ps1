@@ -34,8 +34,9 @@ $frontendRoot = Join-Path $repositoryRoot 'vite-cbsua_supply_office'
 if (-not (Test-Path (Join-Path $repositoryRoot 'node_modules'))) {
   throw 'Root dependencies are missing. Run npm install from the repository root first.'
 }
-if (-not (Test-Path (Join-Path $frontendRoot 'node_modules'))) {
-  throw 'Frontend dependencies are missing. Run npm --prefix vite-cbsua_supply_office install first.'
+if (-not (Test-Path (Join-Path $frontendRoot 'node_modules'))
+  -and -not (Test-Path (Join-Path $repositoryRoot 'node_modules\vite'))) {
+  throw 'Frontend dependencies are missing. Run npm install from the repository root first.'
 }
 
 $null = Get-Command npm.cmd -ErrorAction Stop

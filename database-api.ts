@@ -466,12 +466,13 @@ async function saveItem(connection, record, user) {
 
 async function saveSupplier(connection, record) {
   const name = String(record.name || '').trim();
-  if (!name || name.length > 150) {
-    throw new ApiError(400, 'Enter a valid supplier name.');
-  }
-  if (String(record.category || '').length > 150 || String(record.contact || '').length > 150
-    || String(record.phone || '').length > 50 || String(record.email || '').length > 254) {
-    throw new ApiError(400, 'Supplier contact details exceed the allowed length.');
+  const category = String(record.category || '').trim();
+  const contact = String(record.contact || '').trim();
+  const address = String(record.address || '').trim();
+  const { phone, email } = validateSupplierContactDetails(record.phone, record.email);
+  if (!name || name.length > 150 || category.length > 150
+    || !contact || contact.length > 150 || !address) {
+    throw new ApiError(400, 'Enter a supplier name, contact person, and address within the allowed lengths.');
   }
   const supplierCode = `SUP-${String(await nextCodeNumber(
     connection, 'SUP', 'suppliers', 'supplier_code', 'SUP-'
@@ -479,10 +480,22 @@ async function saveSupplier(connection, record) {
   await connection.execute(
     `INSERT INTO suppliers (supplier_code, name, category, contact_person, phone, email, address, is_active)
      VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-    [supplierCode, name, record.category || null, record.contact || null, record.phone || null,
-      record.email || null, record.address || null]
+    [supplierCode, name, category || null, contact, phone, email, address]
   );
   return supplierCode;
+}
+
+function validateSupplierContactDetails(phoneValue, emailValue) {
+  const phone = String(phoneValue || '').trim();
+  const email = String(emailValue || '').trim().toLowerCase();
+  const emailPattern = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$/i;
+  if (!/^09\d{9}$/.test(phone)) {
+    throw new ApiError(400, 'Enter an 11-digit mobile number starting with 09.');
+  }
+  if (email.length > 254 || !emailPattern.test(email)) {
+    throw new ApiError(400, 'Enter a valid email address with a public or institutional domain.');
+  }
+  return { phone, email };
 }
 
 async function saveRequest(connection, record, user) {
@@ -812,17 +825,19 @@ async function updateItem(connection, itemCode, changes, user) {
 
 async function updateSupplier(connection, supplierCode, changes) {
   const name = String(changes.name || '').trim();
-  if (!name || name.length > 150 || String(changes.category || '').length > 150
-    || String(changes.contact || '').length > 150 || String(changes.phone || '').length > 50
-    || String(changes.email || '').length > 254) {
-    throw new ApiError(400, 'Enter valid supplier details within the allowed lengths.');
+  const category = String(changes.category || '').trim();
+  const contact = String(changes.contact || '').trim();
+  const address = String(changes.address || '').trim();
+  const { phone, email } = validateSupplierContactDetails(changes.phone, changes.email);
+  if (!name || name.length > 150 || category.length > 150
+    || !contact || contact.length > 150 || !address) {
+    throw new ApiError(400, 'Enter a supplier name, contact person, and address within the allowed lengths.');
   }
   const [result] = await connection.execute(
     `UPDATE suppliers SET name = ?, category = ?, contact_person = ?, phone = ?, email = ?, address = ?
       WHERE supplier_code = ? AND is_active = 1`,
     [
-      name, changes.category || null, changes.contact || null,
-      changes.phone || null, changes.email || null, changes.address || null, supplierCode
+      name, category || null, contact, phone, email, address, supplierCode
     ]
   );
   if (!result.affectedRows) throw new ApiError(404, 'The supplier could not be found.');
@@ -1169,12 +1184,23 @@ async function updateOwnAccountProfile(pool, user, changes) {
   const surname = String(changes.surname || '').trim();
   const username = String(changes.username || '').trim().toLowerCase();
   const currentPassword = changes.currentPassword;
+  const canEditStaffDetails = ['admin', 'staff'].includes(user.role);
+  const employeeId = canEditStaffDetails
+    ? String(changes.employeeId || '').trim().toUpperCase()
+    : '';
+  const position = canEditStaffDetails ? String(changes.position || '').trim() : '';
   if (!firstName || !surname || !username
     || !/^[A-Za-z0-9._-]{4,30}$/.test(username)
     || !/^[A-Za-zÑñ .'-]{2,40}$/.test(firstName)
     || !/^[A-Za-zÑñ .'-]{2,40}$/.test(surname)
     || (middleName && !/^[A-Za-zÑñ .'-]{1,40}$/.test(middleName))) {
     throw new ApiError(400, 'Enter a valid first name, middle name, surname, and username.');
+  }
+  if (canEditStaffDetails && employeeId && !/^[A-Z0-9-]{3,24}$/.test(employeeId)) {
+    throw new ApiError(400, 'Employee ID must be 3-24 characters using letters, numbers, or hyphens.');
+  }
+  if (canEditStaffDetails && (position.length < 2 || position.length > 100)) {
+    throw new ApiError(400, 'Position must be 2-100 characters.');
   }
   if (typeof currentPassword !== 'string' || !currentPassword) {
     throw new ApiError(400, 'Enter your current password to save account changes.');
@@ -1190,13 +1216,24 @@ async function updateOwnAccountProfile(pool, user, changes) {
       throw new ApiError(401, 'Your current password is incorrect.');
     }
     try {
-      await connection.execute(
-        'UPDATE users SET first_name = ?, middle_name = ?, surname = ?, username = ? WHERE id = ?',
-        [firstName, middleName || null, surname, username, user.id]
-      );
+      if (canEditStaffDetails) {
+        await connection.execute(
+          `UPDATE users
+              SET first_name = ?, middle_name = ?, surname = ?, username = ?, employee_id = ?, position = ?
+            WHERE id = ?`,
+          [firstName, middleName || null, surname, username, employeeId || null, position, user.id]
+        );
+      } else {
+        await connection.execute(
+          'UPDATE users SET first_name = ?, middle_name = ?, surname = ?, username = ? WHERE id = ?',
+          [firstName, middleName || null, surname, username, user.id]
+        );
+      }
     } catch (error) {
       if (getErrorCode(error) === 'ER_DUP_ENTRY') {
-        throw new ApiError(409, 'That username is already in use.');
+        throw new ApiError(409, canEditStaffDetails
+          ? 'That username or employee ID is already in use.'
+          : 'That username is already in use.');
       }
       throw error;
     }
@@ -1595,6 +1632,44 @@ function registerDatabaseApi(app, pool) {
       );
     });
 
+    response.json({ ok: true });
+  }));
+
+  app.post('/api/auth/settings/change-password', authenticated, route(async (request, response) => {
+    const currentPassword = request.body?.currentPassword;
+    const newPassword = validatePassword(request.body?.newPassword);
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      throw new ApiError(400, 'Enter your current password.');
+    }
+    if (newPassword === currentPassword) {
+      throw new ApiError(400, 'Choose a new password different from your current password.');
+    }
+
+    await withTransaction(pool, async connection => {
+      const [accounts] = await connection.execute(
+        'SELECT id, password_hash, is_active FROM users WHERE id = ? LIMIT 1 FOR UPDATE',
+        [request.user.id]
+      );
+      const account = accounts[0];
+      if (!account || !account.is_active || !account.password_hash
+        || !(await bcrypt.compare(currentPassword, account.password_hash))) {
+        throw new ApiError(401, 'Your current password is incorrect.');
+      }
+
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      await connection.execute(
+        'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
+        [passwordHash, account.id]
+      );
+      await connection.execute(
+        `UPDATE password_reset_requests SET status = 'Completed', completed_at = NOW()
+          WHERE user_id = ? AND status IN ('Pending', 'Approved')`,
+        [account.id]
+      );
+      await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+    });
+
+    clearCookie(response, request);
     response.json({ ok: true });
   }));
 

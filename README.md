@@ -9,7 +9,6 @@ For the easiest local setup, install dependencies once, then run the launcher fr
 
 ```text
 npm install
-npm --prefix vite-cbsua_supply_office install
 npm run start:local
 ```
 
@@ -32,13 +31,12 @@ For frontend development with hot reload, run the API and Vite in separate termi
 
 ```powershell
 cd vite-cbsua_supply_office
-npm install
 npm run dev -- --host 0.0.0.0 --port 5173
 ```
 
 To open the app on another device on the same trusted Wi-Fi/LAN, use the LAN URL printed by the launcher (for example, `http://192.168.1.20:3001/`). Sign in separately on each device; inventory and transactions are read from the same MySQL database through the REST API. If Windows Firewall prompts, allow access on a private network. Do not expose the development server or an unencrypted HTTP deployment to the public internet.
 
-The REST API uses relative `/api` URLs, so the browser talks to the same host serving the UI; no device needs to connect to `localhost` on another device. Build the frontend with `npm run build` from `vite-cbsua_supply_office`; the API serves the built files from `vite-cbsua_supply_office/dist`. For deployment beyond the local network, use a domain with HTTPS, set `PUBLIC_APP_URL` to the externally reachable application base URL, and set `TRUST_PROXY=1` only when HTTPS is terminated by a trusted reverse proxy.
+The REST API uses relative `/api` URLs, so the browser talks to the same host serving the UI; no device needs to connect to `localhost` on another device. Build the full app from the repository root with `npm run build`; the API serves the built files from `vite-cbsua_supply_office/dist`.
 
 If login reports that the web server returned an error instead of a REST API response, make sure the API is running and open the URL printed by `npm run start:local` (normally `http://127.0.0.1:3001/`). Opening the UI directly through XAMPP/Apache or Vite without a running API does not connect it to the database. For Vite development, start `npm run api` from the repository root in a separate terminal with the database environment variables configured.
 
@@ -58,4 +56,35 @@ The dashboard includes a 30-day item demand/supply line graph and an **Export Da
 
 The dashboard can request a mobile scanner link from the API. When the app is opened on this computer through `localhost`, the API uses the computer's LAN IPv4 address in the scanner link; connect the phone to the same Wi-Fi and allow the app's port through Windows Firewall. To scan over a different network, deploy the app at a publicly reachable HTTPS address and set `PUBLIC_APP_URL` in `.env` to that base URL; the phone must be able to reach that host. QR labels contain a self-contained snapshot of eligible asset details, not holder or employee information; anyone with a QR link can view that snapshot. The scanner can read a label from another host without redirecting to that host once the scanner page is open. Regenerate labels after item details, network addresses, or `PUBLIC_APP_URL` change. Camera scanning requires a secure HTTPS origin on mobile devices.
 
-Tailwind CSS and optional page integrations are loaded from their CDNs and require an internet connection. The mobile QR scanner and QR label generator are bundled with the app and do not depend on a third-party scanner CDN.
+Tailwind CSS, Poppins, React, ReactDOM, and Chart.js are bundled locally. The mobile QR scanner and QR label generator are also bundled with the app and do not depend on a third-party CDN.
+
+## Deploy to Vercel
+
+The repository includes a Vercel configuration for the static multi-page frontend and a single catch-all Node.js API function. Set the Vercel project **Root Directory** to the repository root and use the committed build/install configuration. Deployments require a managed MySQL database reachable from Vercel; the local XAMPP database at `127.0.0.1` cannot be used by a hosted deployment.
+
+### Prepare the production database
+
+1. Provision a managed MySQL database with TLS enabled and network access from Vercel. Use the provider's integration or network rules rather than exposing an unrestricted database port.
+2. Before deploying, create the application schema and initial admin/staff accounts once. For this one-time step, put the provider host, database name, and a database account with schema privileges in the ignored local `.env`, along with strong unique `ADMIN_PASSWORD` and `STAFF_PASSWORD` values. Set `DB_SSL=1` and the provider CA in `DB_SSL_CA` if it requires a custom CA certificate.
+3. Run this from the repository root:
+
+   ```powershell
+   npm install
+   npm run db:bootstrap
+   ```
+
+   Bootstrap creates any missing schema objects and initial accounts, and preserves existing account passwords. Afterward, use a separate least-privilege database account for Vercel with access to the application database but without schema-alteration privileges. Never add production credentials to Git or commit `.env`.
+
+### Configure Vercel
+
+1. Import the repository into Vercel with the repository root as the project root. The root npm workspace installs both dependency sets from the root lockfile. The checked-in `vercel.json` runs the server and frontend builds, publishes `vite-cbsua_supply_office/dist`, and routes `/api/*` to the shared API function.
+2. Add these environment variables to **Production**, and add them to Preview only if previews should access a separate test database:
+   - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for the Vercel runtime database account.
+   - `DB_SSL=1` (and `DB_SSL_CA` only when the database provider requires a custom CA).
+   - `DB_CONNECTION_LIMIT=2` as a starting per-function connection-pool limit; tune this with the database provider's connection limits.
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and a random `EMAIL_OTP_SECRET` of at least 32 characters so email verification and password reset work.
+   - `PUBLIC_APP_URL` set to the canonical HTTPS deployment/custom-domain URL for QR scanner links.
+3. Do not set `ADMIN_PASSWORD` or `STAFF_PASSWORD` in Vercel after the one-time bootstrap. The serverless handler does not create databases, alter tables, or seed accounts during cold starts.
+4. Deploy, then verify the login page and `/api/health`, and test login, email verification, and a read-only inventory page. Use Vercel function logs and the managed database's logs for failures. Attach a custom domain and set the matching `PUBLIC_APP_URL` before issuing QR links.
+
+The API is same-origin, rejects cross-origin state-changing requests, and does not enable cross-origin access. Session cookies remain `HttpOnly`, use `SameSite=Lax`, and are marked `Secure` on HTTPS requests. Helmet security headers, request-size limits, and authentication/password-reset rate limits are enabled. Vercel database connections use TLS by default; set `DB_SSL=1` explicitly and provide `DB_SSL_CA` when required by the provider. The in-memory rate limiter is per serverless instance; use a shared rate-limit store or an edge/WAF rule if a globally consistent quota is required at higher traffic.

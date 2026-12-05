@@ -2,10 +2,14 @@
   "name": "cbsua-supply-office",
   "version": "1.0.0",
   "private": true,
+  "workspaces": [
+    "vite-cbsua_supply_office"
+  ],
   "scripts": {
     "build": "npm run build:server && npm --prefix vite-cbsua_supply_office run build",
     "build:server": "tsc -p tsconfig.json",
     "api": "npm run build:server && node server-dist/api-server.js",
+    "db:bootstrap": "npm run build:server && node server-dist/database/bootstrap.js",
     "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\start-app.ps1",
     "seed:sample-allocations": "npm run build:server && node server-dist/database/seed-sample-office-allocations.js"
   },

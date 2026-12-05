@@ -1,12 +1,13 @@
 const express = require('express');
 import * as os from 'node:os';
 const path = require('node:path');
-const repositoryRoot = path.resolve(__dirname, '..');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
+const repositoryRoot = process.cwd();
 require('dotenv').config({ path: path.join(repositoryRoot, '.env') });
 const { initializeDatabase } = require('./database');
 const { registerDatabaseApi, createErrorHandler } = require('./database-api');
 
-const app = express();
 const port = Number(process.env.PORT) || 3001;
 const distDirectory = path.join(repositoryRoot, 'vite-cbsua_supply_office', 'dist');
 const assetFields = [
@@ -33,8 +34,6 @@ const assetFields = [
   'issuedOn',
   'issuanceReference'
 ];
-
-app.use(express.json({ limit: '8kb' }));
 
 function getLanIPv4Address() {
   const addresses = Object.values(os.networkInterfaces())
@@ -103,38 +102,91 @@ function createScannerUrl(appUrl, request, asset) {
   return scannerUrl.toString();
 }
 
-app.get('/api/scanner-link', (request, response) => {
-  try {
-    response.json({ url: createScannerUrl(request.query.appUrl, request, null) });
-  } catch (error) {
-    response.status(400).json({
-      error: error instanceof Error ? error.message : 'The scanner link could not be created.'
-    });
-  }
-});
+function createApplication(
+  pool,
+  options: { trustProxy?: boolean | number; serveStatic?: boolean } = {}
+) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', options.trustProxy ?? (process.env.TRUST_PROXY === '1' ? 1 : false));
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    frameguard: { action: 'deny' }
+  }));
+  app.use((request, response, next) => {
+    response.setHeader('Permissions-Policy', 'camera=(self)');
+    next();
+  });
+  app.use(express.json({ limit: '8kb' }));
+  app.use('/api', (request, response, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
+    const requestOrigin = request.get('origin') || request.get('referer');
+    if (!requestOrigin) {
+      return response.status(403).json({ error: 'A same-origin request is required.' });
+    }
+    try {
+      const applicationOrigin = new URL(`${request.protocol}://${request.get('host')}`).origin;
+      if (new URL(requestOrigin).origin !== applicationOrigin) {
+        return response.status(403).json({ error: 'Cross-origin requests are not allowed.' });
+      }
+    } catch {
+      return response.status(403).json({ error: 'Cross-origin requests are not allowed.' });
+    }
+    return next();
+  });
+  app.use('/api/auth', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false
+  }));
+  app.use('/api/password-resets', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 15,
+    standardHeaders: true,
+    legacyHeaders: false
+  }));
 
-app.post('/api/scanner-link', (request, response) => {
-  try {
-    response.json({ url: createScannerUrl(request.body?.appUrl, request, request.body?.asset) });
-  } catch (error) {
-    response.status(400).json({
-      error: error instanceof Error ? error.message : 'The scanner link could not be created.'
-    });
-  }
-});
+  app.get('/api/scanner-link', (request, response) => {
+    try {
+      response.json({ url: createScannerUrl(request.query.appUrl, request, null) });
+    } catch (error) {
+      response.status(400).json({
+        error: error instanceof Error ? error.message : 'The scanner link could not be created.'
+      });
+    }
+  });
+
+  app.post('/api/scanner-link', (request, response) => {
+    try {
+      response.json({ url: createScannerUrl(request.body?.appUrl, request, request.body?.asset) });
+    } catch (error) {
+      response.status(400).json({
+        error: error instanceof Error ? error.message : 'The scanner link could not be created.'
+      });
+    }
+  });
+
+  registerDatabaseApi(app, pool);
+  if (options.serveStatic !== false) app.use(express.static(distDirectory));
+  app.use(createErrorHandler());
+  return app;
+}
 
 async function startServer() {
   const pool = await initializeDatabase();
-  app.set('trust proxy', process.env.TRUST_PROXY === '1');
-  registerDatabaseApi(app, pool);
-  app.use(express.static(distDirectory));
-  app.use(createErrorHandler());
+  const app = createApplication(pool);
   app.listen(port, '0.0.0.0', () => {
     console.log(`Supply Office API listening on port ${port}`);
   });
 }
 
-startServer().catch(error => {
-  console.error('The API could not start.', error);
-  process.exitCode = 1;
-});
+module.exports = { createApplication, startServer };
+
+if (require.main === module) {
+  startServer().catch(error => {
+    console.error('The API could not start.', error);
+    process.exitCode = 1;
+  });
+}
