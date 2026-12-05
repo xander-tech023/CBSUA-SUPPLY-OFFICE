@@ -16,7 +16,7 @@ function decodeAssetPayload(encoded) {
   const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0));
   const payload = JSON.parse(new TextDecoder().decode(bytes));
   if (payload.version !== 1 || !['ICS', 'PAR'].includes(payload.documentType)
-    || !payload.itemCode || !payload.itemName || !payload.issuanceReference) {
+    || !payload.itemCode || !payload.itemName) {
     throw new Error('This QR code does not contain a valid asset record.');
   }
   return payload;

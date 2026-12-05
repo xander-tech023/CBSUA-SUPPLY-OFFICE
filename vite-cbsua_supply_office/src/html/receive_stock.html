@@ -78,7 +78,7 @@
         <!-- Receive Form -->
         <div class="lg:col-span-2 stat-card">
           <h4 class="font-semibold mb-4">Delivery information</h4>
-          <p class="text-sm text-cbsua-muted mb-4">Draft receiving entry — Inventory balance changes until saved.</p>
+          <p class="text-sm text-cbsua-muted mb-4">Record a supplier delivery here. A new item appears in Inventory after its first receipt is saved.</p>
           
           <form id="receiveForm" class="space-y-4">
             <div>
@@ -89,9 +89,7 @@
               <div>
                 <label class="block font-medium mb-2">Supplier *</label>
                 <select id="receiveSupplier" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-                  <option selected>Bicol Office Depot</option>
-                  <option>Sipocot Print Supply</option>
-                  <option>Camarines Essentials</option>
+                  <option value="">Loading suppliers...</option>
                 </select>
               </div>
               <div>
@@ -101,12 +99,10 @@
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label class="block font-medium mb-2">Item ID / name *</label>
+                <label class="block font-medium mb-2">Inventory item *</label>
                 <select id="receiveItem" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-                  <option>ITM-002 — Bond paper, letter</option>
-                  <option>ITM-001 — Bond paper, A4</option>
-                  <option>ITM-003 — Ballpen per pack</option>
-                  <option>ITM-004 — Toner cartridge</option>
+                  <option value="">Choose an existing item or receive a new item</option>
+                  <option value="__new_item__">Receive a new item</option>
                 </select>
               </div>
               <div>
@@ -114,6 +110,44 @@
                 <input id="receiveQuantity" type="number" min="1" step="1" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="1" required />
               </div>
             </div>
+            <section data-new-item-fields hidden class="space-y-4 rounded-lg border border-cbsua-border bg-gray-50 p-4">
+              <div>
+                <h5 class="font-semibold">New inventory item</h5>
+                <p class="mt-1 text-sm text-cbsua-muted">The item is added to Inventory only when this delivery is saved.</p>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label for="receiveNewItemName" class="mb-2 block font-medium">Item name *</label>
+                  <input id="receiveNewItemName" type="text" maxlength="200" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required disabled />
+                </div>
+                <div>
+                  <label for="receiveNewItemUnit" class="mb-2 block font-medium">Unit *</label>
+                  <input id="receiveNewItemUnit" type="text" maxlength="40" placeholder="pieces, boxes, units" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required disabled />
+                </div>
+                <div>
+                  <label for="receiveNewItemCategory" class="mb-2 block font-medium">Category *</label>
+                  <input id="receiveNewItemCategory" type="text" maxlength="50" list="receiveItemCategories" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required disabled />
+                  <datalist id="receiveItemCategories"></datalist>
+                </div>
+                <div>
+                  <label for="receiveNewItemClassification" class="mb-2 block font-medium">Supply classification *</label>
+                  <select id="receiveNewItemClassification" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required disabled>
+                    <option value="">Choose classification</option>
+                    <option value="Consumable Item">Consumable Item</option>
+                    <option value="Semi-Expendable Item">Semi-Expendable Item</option>
+                    <option value="Fixed Asset Item">Fixed Asset Item</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="receiveNewItemMinimum" class="mb-2 block font-medium">Minimum quantity</label>
+                  <input id="receiveNewItemMinimum" type="number" min="0" step="0.01" value="0" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" disabled />
+                </div>
+                <div class="md:col-span-2">
+                  <label for="receiveNewItemDescription" class="mb-2 block font-medium">Description (optional)</label>
+                  <textarea id="receiveNewItemDescription" rows="2" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" disabled></textarea>
+                </div>
+              </div>
+            </section>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label class="block font-medium mb-2">Received date *</label>
@@ -136,7 +170,7 @@
             </div>
             <div>
               <label class="block font-medium mb-2">Receiving remarks</label>
-              <textarea class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Condition, packaging, or other notes">Quantity and packaging checked against the delivery reference.</textarea>
+              <textarea id="receiveRemarks" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Condition, packaging, or other notes">Quantity and packaging checked against the delivery reference.</textarea>
             </div>
             
             <!-- File Upload -->

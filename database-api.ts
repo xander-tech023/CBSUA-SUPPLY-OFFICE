@@ -657,7 +657,20 @@ async function updatePendingRequest(connection, requestCode, record, user) {
 }
 
 async function saveReceipt(connection, record, user) {
-  const item = await getItemByCode(connection, record.itemId, true);
+  const newItemDetails = record.newItem;
+  if (newItemDetails !== undefined
+    && (!newItemDetails || typeof newItemDetails !== 'object' || Array.isArray(newItemDetails))) {
+    throw new ApiError(400, 'Enter valid details for the new item being received.');
+  }
+  const itemCode = newItemDetails
+    ? await saveItem(connection, {
+      ...newItemDetails,
+      supplier: record.supplier,
+      quantity: 0,
+      expiry: null
+    }, user)
+    : record.itemId;
+  const item = await getItemByCode(connection, itemCode, true);
   const quantity = numericValue(record.quantity, 'Receipt quantity', { minimum: Number.MIN_VALUE });
   const supplierId = await supplierIdByName(connection, record.supplier);
   const deliveryReference = String(record.deliveryReference || '').trim();
@@ -683,8 +696,12 @@ async function saveReceipt(connection, record, user) {
   );
   const newQuantity = Number(item.quantity_on_hand) + quantity;
   await connection.execute(
-    'UPDATE inventory_items SET quantity_on_hand = ?, expiry_date = COALESCE(?, expiry_date) WHERE id = ?',
-    [newQuantity, expiryDate, item.id]
+    `UPDATE inventory_items
+        SET quantity_on_hand = ?,
+            initial_quantity = CASE WHEN initial_quantity <= 0 THEN ? ELSE initial_quantity END,
+            expiry_date = COALESCE(?, expiry_date)
+      WHERE id = ?`,
+    [newQuantity, newQuantity, expiryDate, item.id]
   );
   await connection.execute(
     `INSERT INTO stock_movements (item_id, movement_type, quantity_change, quantity_after, receipt_id, performed_by, notes)
@@ -1535,7 +1552,7 @@ function registerDatabaseApi(app, pool) {
           savedId = await saveCategory(connection, record);
         } else if (resource === 'items') {
           if (!['admin', 'staff'].includes(request.user.role)) throw new ApiError(403, 'Only staff can manage inventory.');
-          savedId = await saveItem(connection, record, request.user);
+          throw new ApiError(400, 'Register new inventory items through their first stock receipt.');
         } else if (resource === 'suppliers') {
           if (!['admin', 'staff'].includes(request.user.role)) throw new ApiError(403, 'Only staff can manage suppliers.');
           savedId = await saveSupplier(connection, record);

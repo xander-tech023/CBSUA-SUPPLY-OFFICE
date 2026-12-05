@@ -268,11 +268,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateRequestLimitHint();
       }
     }
-    if (pageModal.id === 'addItemModal' && !pageModal.querySelector('#addItemForm').dataset.editingItem) {
-      const itemIdField = pageModal.querySelector('#itemInventoryId');
-      itemIdField.value = nextRecordId('items', 'ITM-', 0);
-      itemIdField.readOnly = true;
-    }
     if (pageModal.id === 'supplierModal' && !pageModal.querySelector('#supplierForm').dataset.editingSupplier) {
       pageModal.querySelector('#supplierId').value = nextRecordId('suppliers', 'SUP-', 0);
     }
@@ -309,17 +304,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const heading = form.closest('.fixed')?.querySelector('h3');
     if (heading) {
       heading.textContent = form.id === 'addItemForm'
-        ? 'Add a new inventory item'
+        ? 'Edit inventory item'
         : form.id === 'supplierForm'
         ? 'Register new supplier'
           : heading.textContent;
     }
     if (form.id === 'addItemForm') {
       const quantityInput = [...form.querySelectorAll('input[type="number"]')][1];
-      if (quantityInput) {
-        quantityInput.readOnly = false;
-        quantityInput.previousElementSibling.textContent = 'Opening quantity *';
-      }
+      if (quantityInput) quantityInput.readOnly = true;
     }
   }
 
@@ -799,14 +791,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         fields[4].value = [...fields[4].options].find(option => option.textContent.includes(item.supplier))?.value || fields[4].options[0].value;
         fields[5].value = item.supplyClassification || '';
         fields[6].value = item.unit;
-        const openingQuantity = item.initialQuantity === undefined ? item.quantity : item.initialQuantity;
-        fields[7].value = Number((Number(openingQuantity) * 0.25).toFixed(2));
+        fields[7].value = item.minimum ?? 0;
         fields[8].value = item.quantity;
         fields[9].value = item.expiry || '';
         fields[0].readOnly = true;
         fields[8].readOnly = true;
-        fields[8].previousElementSibling.textContent = 'On-hand quantity (adjust via receiving / issuance)';
-        heading.textContent = `Inspect / edit ${item.id}`;
+        heading.textContent = `Edit ${item.name}`;
         form.dataset.editingItem = item.id;
         return openModal(target);
       }
@@ -915,27 +905,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   // Form handlers
   function setupForms() {
-    const openingQuantity = document.querySelector('#itemOpeningQuantity');
-    const lowStockThreshold = document.querySelector('#itemLowStockThreshold');
-    const updateLowStockThreshold = () => {
-      if (openingQuantity && lowStockThreshold) {
-        lowStockThreshold.value = String(Number((Number(openingQuantity.value) * 0.25).toFixed(2)));
-      }
-    };
-    openingQuantity?.addEventListener('input', updateLowStockThreshold);
-    updateLowStockThreshold();
-
     document.addEventListener('submit', async event => {
       const form = event.target;
       if (form.id === 'loginForm' || form.id === 'officeQuotaForm') return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (form.id === 'addItemForm') {
+        const itemIdBeingEdited = form.dataset.editingItem;
+        if (!itemIdBeingEdited) {
+          return showToast('Create new inventory items through Receive Stock.');
+        }
         const fields = [...form.querySelectorAll('input, select, textarea')];
         const minimum = Number(fields[7].value);
         const quantity = Number(fields[8].value);
-        if (!Number.isFinite(minimum) || minimum < 0 || !Number.isSafeInteger(quantity) || quantity < 0) {
-          return showToast('Stock quantities must be whole numbers greater than or equal to zero.');
+        if (!Number.isFinite(minimum) || minimum < 0 || !Number.isFinite(quantity) || quantity < 0) {
+          return showToast('Stock quantities must be numbers greater than or equal to zero.');
         }
         const item = {
           id: fields[0].value.trim().toUpperCase(), name: fields[1].value.trim(),
@@ -944,22 +928,18 @@ document.addEventListener('DOMContentLoaded', async () => {
           supplyClassification: fields[5].value,
           unit: fields[6].value.trim(), minimum, quantity, expiry: fields[9].value
         };
-        const itemIdBeingEdited = form.dataset.editingItem;
-        const savedItem = itemIdBeingEdited
-          ? await updateInventoryItem(itemIdBeingEdited, item)
-          : await saveRecord('items', item);
+        const savedItem = await updateInventoryItem(itemIdBeingEdited, item);
         if (!savedItem) return;
         addInventoryRow(savedItem);
         document.querySelector('#searchInput')?.dispatchEvent(new Event('input', { bubbles: true }));
         form.reset();
         fields[0].readOnly = true;
-        fields[8].readOnly = false;
-        fields[8].previousElementSibling.textContent = 'Opening quantity *';
+        fields[8].readOnly = true;
         delete form.dataset.editingItem;
-        document.querySelector('#addItemModal h3').textContent = 'Add a new inventory item';
+        document.querySelector('#addItemModal h3').textContent = 'Edit inventory item';
         closeModal();
         window.IMS.refreshPage();
-        return showToast(`${savedItem.id} ${itemIdBeingEdited ? 'updated' : 'saved'} successfully.`);
+        return showToast(`${savedItem.id} updated successfully.`);
       }
       if (form.id === 'requestForm') {
         const itemId = form.querySelector('#requestItem').value;
@@ -1122,11 +1102,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         const quantity = Number(form.querySelector('#receiveQuantity').value);
         if (!Number.isSafeInteger(quantity) || quantity <= 0) return showToast('Enter a whole-number quantity greater than zero.');
         const itemId = form.querySelector('#receiveItem').value;
+        const receivingNewItem = itemId === '__new_item__';
         const item = getLocalRecords('items').find(entry => entry.id === itemId);
-        if (!item) return showToast('Choose a valid inventory item.');
+        if (!item && !receivingNewItem) return showToast('Choose an inventory item or select “Receive a new item”.');
         const supplierId = form.querySelector('#receiveSupplier').value;
         const supplier = getLocalRecords('suppliers').find(entry => entry.id === supplierId);
         if (!supplier) return showToast('Choose a valid active supplier.');
+        let newItem;
+        if (receivingNewItem) {
+          newItem = {
+            name: form.querySelector('#receiveNewItemName').value.trim(),
+            unit: form.querySelector('#receiveNewItemUnit').value.trim(),
+            category: form.querySelector('#receiveNewItemCategory').value.trim(),
+            supplyClassification: form.querySelector('#receiveNewItemClassification').value,
+            minimum: Number(form.querySelector('#receiveNewItemMinimum').value),
+            description: form.querySelector('#receiveNewItemDescription').value.trim()
+          };
+          if (!newItem.name || !newItem.unit || !newItem.category || !newItem.supplyClassification
+            || !Number.isFinite(newItem.minimum) || newItem.minimum < 0) {
+            return showToast('Complete the new item name, unit, category, classification, and minimum quantity.');
+          }
+        }
         const deliveryReference = form.querySelector('#deliveryReference').value.trim();
         if (getLocalRecords('receipts').some(entry => entry.deliveryReference === deliveryReference)) {
           return showToast('This delivery reference has already been recorded.');
@@ -1134,18 +1130,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         const receipt = {
           id: nextRecordId('receipts', `RCV-${new Date().getFullYear()}-`, 0),
           supplier: supplier.name,
-          deliveryReference, itemId, itemName: item.name,
+          deliveryReference,
+          itemId: item?.id || '',
+          itemName: item?.name || newItem.name,
+          ...(newItem ? { newItem: { ...newItem, supplier: supplier.name } } : {}),
           quantity,
           receivedDate: form.querySelector('#receivedDate').value,
           receivedBy: form.querySelector('#receivedBy').value.trim(),
           batchNumber: form.querySelector('#batchNumber').value.trim(),
           expiryDate: form.querySelector('#expiryDate').value,
-          remarks: form.querySelector('textarea')?.value.trim() || '',
+          remarks: form.querySelector('#receiveRemarks').value.trim(),
           attachmentName: form.dataset.attachmentName || form.querySelector('#receiptUpload')?.files[0]?.name || ''
         };
         const savedReceipt = await saveRecord('receipts', receipt);
         if (!savedReceipt) return;
         form.reset();
+        form.querySelector('#receiveItem').dispatchEvent(new Event('change', { bubbles: true }));
         delete form.dataset.attachmentName;
         form.querySelector('#receivedBy').value = `${currentUser.name} — ${currentUser.title}`;
         const today = new Date();

@@ -404,19 +404,22 @@ document.addEventListener('DOMContentLoaded', () => {
       const lowStockItems = items
         .filter(window.IMS.isLowStock)
         .sort((a, b) => {
-          const quantityDifference = Number(b.quantity) - Number(a.quantity);
-          return quantityDifference || a.name.localeCompare(b.name);
+          const aPercentRemaining = Number(a.quantity) / Number(a.initialQuantity);
+          const bPercentRemaining = Number(b.quantity) / Number(b.initialQuantity);
+          return aPercentRemaining - bPercentRemaining
+            || Number(a.quantity) - Number(b.quantity)
+            || a.name.localeCompare(b.name);
         });
       lowStockItems.slice(0, 5).forEach(item => {
         const card = document.createElement('div');
-        const out = item.quantity <= 0;
-        card.className = `${out ? 'bg-red-50 border-red-400' : 'bg-amber-50 border-amber-400'} border-l-4 p-3 rounded-r-lg`;
+        card.className = 'bg-amber-50 border-amber-400 border-l-4 p-3 rounded-r-lg';
         const name = document.createElement('p');
         name.className = 'font-medium text-sm';
         name.textContent = item.name;
         const status = document.createElement('p');
         status.className = 'text-xs text-cbsua-muted';
-        status.textContent = `${item.status || (out ? 'Out of stock' : 'Low stock')} · ${item.quantity} ${item.unit}`;
+        const percentRemaining = Math.round(Number(item.quantity) / Number(item.initialQuantity) * 100);
+        status.textContent = `Low stock · ${item.quantity} ${item.unit} · ${percentRemaining}% of opening quantity`;
         card.append(name, status);
         attentionList.append(card);
       });

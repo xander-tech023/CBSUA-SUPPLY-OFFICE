@@ -1,3 +1,4 @@
+import JsBarcode from 'jsbarcode'
 import inventoryCustodianSlipUrl from '../Forms/ICS.pdf?url'
 import propertyAcknowledgmentReceiptUrl from '../Forms/PAR.pdf?url'
 import requisitionAndIssueSlipUrl from '../Forms/Requisition_and_Issue_Slip.pdf?url'
@@ -30,13 +31,11 @@ window.IMS.pageFeatures.push(() => {
     date: document.getElementById('issueAuditDate')
   };
   const officialFormButton = document.querySelector('[data-issue-document="form"]');
-  const assetQrButton = document.querySelector('[data-issue-document="qr"]');
-  const assetQrSelect = document.getElementById('issuedAssetQr');
-  const assetQrSelectLabel = document.getElementById('issuedAssetQrLabel');
+  const assetCodeButton = document.getElementById('issueAssetCodeButton');
   const officialFormNames = {
     RIS: 'Requisition and Issue Slip',
     ICS: 'Inventory Custodian Slip',
-    PAR: 'Property Acknowledgment Receipt'
+    PAR: 'Property Acknowledgement Receipt'
   };
   const header = document.querySelector('main .border-2');
   let selectedItem = null;
@@ -48,19 +47,31 @@ window.IMS.pageFeatures.push(() => {
   printDocument.className = 'ims-print-document';
   printDocument.hidden = true;
   document.body.append(printDocument);
-  refreshAssetQrOptions(true);
   const today = new Date();
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
   form.querySelector('#issueDate').value = today.toISOString().slice(0, 10);
   form.querySelector('#issueHandler').value = `${window.IMS.currentUser.name} — ${window.IMS.currentUser.title}`;
 
+  function getIssueDocumentType(item) {
+    const classification = String(item?.supplyClassification || '')
+      .toLowerCase().replace(/[\s_-]+/g, ' ').replace(/\s+item$/, '').trim();
+    if (classification === 'fixed asset') return 'PAR';
+    if (classification === 'semi expendable') return 'ICS';
+    return 'RIS';
+  }
+
   function updatePreview(resetQuantity = false) {
     selectedRequest = getLocalRecords('requests').find(request => request.id === requestSelect.value);
     selectedItem = selectedRequest && getLocalRecords('items').find(item => item.id === selectedRequest.itemId);
-    const documentType = selectedRequest?.documentType || 'RIS';
+    const documentType = getIssueDocumentType(selectedItem);
     if (officialFormButton) {
-      officialFormButton.textContent = `Print ${documentType} — ${officialFormNames[documentType] || 'official form'}`;
+      officialFormButton.textContent = `Print ${officialFormNames[documentType] || 'official form'}`;
       officialFormButton.disabled = !selectedRequest || !selectedItem || !officialFormNames[documentType];
+    }
+    if (assetCodeButton) {
+      const hasAssetCode = Boolean(selectedItem) && (documentType === 'ICS' || documentType === 'PAR');
+      assetCodeButton.hidden = !hasAssetCode;
+      assetCodeButton.textContent = documentType === 'PAR' ? 'Print fixed-asset QR code' : 'Print semi-expendable barcode';
     }
     if (!selectedRequest || !selectedItem) {
       itemInput.value = '';
@@ -72,6 +83,7 @@ window.IMS.pageFeatures.push(() => {
       quantityInput.value = '';
       quantityInput.removeAttribute('max');
       issueButton.disabled = true;
+      if (assetCodeButton) assetCodeButton.disabled = true;
       if (header) {
         header.querySelector('span').textContent = 'No approved requests';
         header.querySelector('h5').textContent = 'No approved request selected';
@@ -111,11 +123,15 @@ window.IMS.pageFeatures.push(() => {
     quantityInput.max = String(maximumIssue);
     const quantity = Number(quantityInput.value) || 0;
     issueButton.disabled = quantity <= 0 || quantity > maximumIssue;
+    if (assetCodeButton) {
+      assetCodeButton.disabled = !['ICS', 'PAR'].includes(documentType)
+        || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > maximumIssue;
+    }
     if (header) {
       header.querySelector('span').textContent = 'Approved · Ready to issue';
       header.querySelector('h5').textContent = `${selectedRequest.id} — ${selectedItem.name}`;
       const details = header.querySelector('p');
-      if (details) details.textContent = `${selectedRequest.documentType || 'RIS'} · Approved by ${selectedRequest.reviewedBy || 'Supply Office'} · ${selectedRequest.date} · Remaining ${remaining} ${selectedItem.unit}`;
+      if (details) details.textContent = `${documentType} · Approved by ${selectedRequest.reviewedBy || 'Supply Office'} · ${selectedRequest.date} · Remaining ${remaining} ${selectedItem.unit}`;
     }
 
     const currentBalance = selectedItem.quantity;
@@ -167,114 +183,103 @@ window.IMS.pageFeatures.push(() => {
     updatePreview(true);
   }
 
-  function getIssuedAssetQrRecords() {
-    const requests = new Map(getLocalRecords('requests').map(request => [request.id, request]));
-    const items = new Map(getLocalRecords('items').map(item => [item.id, item]));
-    return getLocalRecords('issuances').map(issuance => {
-      const request = requests.get(issuance.requestId);
-      const item = items.get(issuance.itemId);
-      const documentType = String(request?.documentType || '').toUpperCase();
-      if (!request || !item || !['ICS', 'PAR'].includes(documentType)) return null;
-      const classification = String(request.supplyClassification || '').trim().toLowerCase().replace(/\s+/g, '-');
-      if ((documentType === 'ICS' && classification !== 'semi-expendable')
-        || (documentType === 'PAR' && classification !== 'fixed-asset')) return null;
-
-      const details = request.classificationDetails || {};
-      const specifications = [...new Set([details.specifications, item.description]
-        .map(value => String(value || '').trim()).filter(Boolean))].join('\n');
-      return {
-        documentType,
-        classification: request.supplyClassification || (documentType === 'ICS' ? 'Semi-Expendable' : 'Fixed Asset'),
-        itemCode: item.id,
-        itemName: item.name,
-        description: item.description || '',
-        specifications,
-        quantity: issuance.quantity,
-        unit: item.unit || '',
-        propertyNumber: details.propertyNumber || item.propertyNumber || '',
-        estimatedUsefulLifeYears: details.estimatedUsefulLifeYears || details.usefulLifeYears || '',
-        dateAcquired: details.dateAcquired || item.dateAcquired || '',
-        amount: details.amount ?? '',
-        unitCost: details.unitCost ?? details.estimatedUnitCost ?? '',
-        supplier: details.supplier || item.supplier || '',
-        deliveryReceiptDate: details.deliveryReceiptDate || '',
-        purchaseOrderNumber: details.purchaseOrderNumber || '',
-        purchaseOrderDate: details.purchaseOrderDate || '',
-        iarNumber: details.iarNumber || '',
-        iarDate: details.iarDate || '',
-        fundCluster: details.fundCluster || '',
-        issuedOn: issuance.date || request.date || '',
-        issuanceReference: issuance.id
-      };
-    }).filter(Boolean);
+  function getSelectedAssetCodeRecord() {
+    if (!selectedRequest || !selectedItem) return null;
+    const documentType = getIssueDocumentType(selectedItem);
+    if (!['ICS', 'PAR'].includes(documentType)) return null;
+    const details = selectedRequest.classificationDetails || {};
+    return {
+      documentType,
+      classification: selectedItem.supplyClassification || selectedRequest.supplyClassification,
+      itemCode: selectedItem.id,
+      itemName: selectedItem.name,
+      description: selectedItem.description || '',
+      specifications: details.specifications || selectedItem.specifications || '',
+      quantity: Number(quantityInput.value),
+      unit: selectedItem.unit || '',
+      propertyNumber: details.propertyNumber || selectedItem.propertyNumber || '',
+      estimatedUsefulLifeYears: details.estimatedUsefulLifeYears
+        || details.usefulLifeYears || selectedItem.estimatedUsefulLifeYears || '',
+      dateAcquired: details.dateAcquired || selectedItem.dateAcquired || '',
+      amount: details.amount ?? '',
+      unitCost: details.unitCost ?? selectedItem.unitCost ?? '',
+      supplier: details.supplier || selectedItem.supplier || '',
+      deliveryReceiptDate: details.deliveryReceiptDate || '',
+      purchaseOrderNumber: details.purchaseOrderNumber || '',
+      purchaseOrderDate: details.purchaseOrderDate || '',
+      iarNumber: details.iarNumber || '',
+      iarDate: details.iarDate || '',
+      fundCluster: details.fundCluster || ''
+    };
   }
 
-  function refreshAssetQrOptions(preferLatest = false) {
-    if (!assetQrSelect || !assetQrButton) return;
-    const records = getIssuedAssetQrRecords();
-    const previousValue = assetQrSelect.value;
-    assetQrSelect.replaceChildren();
-    records.forEach(asset => {
-      const option = document.createElement('option');
-      option.value = asset.issuanceReference;
-      option.textContent = `${asset.documentType} · ${asset.itemName} (${asset.itemCode}) · ${asset.issuanceReference}`;
-      assetQrSelect.append(option);
-    });
-    const preferredValue = preferLatest ? lastIssuance?.id : previousValue;
-    if (records.length) {
-      assetQrSelect.value = records.some(asset => asset.issuanceReference === preferredValue)
-        ? preferredValue
-        : records[0].issuanceReference;
-    }
-    if (assetQrSelectLabel) assetQrSelectLabel.hidden = records.length < 2;
-    assetQrButton.hidden = records.length === 0;
-    assetQrButton.disabled = records.length === 0;
-  }
-
-  async function exportAssetQrCodes() {
-    const records = getIssuedAssetQrRecords();
-    const asset = records.find(record => record.issuanceReference === assetQrSelect?.value);
+  async function printSelectedAssetCode() {
+    const asset = getSelectedAssetCodeRecord();
     if (!asset) {
-      showToast('Select an issued Semi-expendable or Fixed Asset item to export its QR code.');
+      showToast('Select an approved Fixed Asset or Semi-expendable request to print its code.');
       return;
     }
-    if (!window.QRCode) throw new Error('The QR code generator did not load. Check your internet connection and reload.');
 
-    const response = await fetch('/api/scanner-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ appUrl: location.origin, asset })
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `Scanner API returned ${response.status}.`);
+    let qrUrl = '';
+    if (asset.documentType === 'PAR') {
+      if (!window.QRCode) throw new Error('The QR code generator did not load. Check your internet connection and reload.');
+      const response = await fetch('/api/scanner-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appUrl: location.origin, asset })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Scanner API returned ${response.status}.`);
+      qrUrl = result.url;
+    }
 
     printDocument.replaceChildren();
-    printDocument.className = 'ims-print-document ims-print-asset-document';
-    const label = makeTextElement('section', 'ims-print-asset-label', '');
+    printDocument.className = `ims-print-document ims-print-asset-document${asset.documentType === 'ICS' ? ' ims-print-barcode-document' : ''}`;
+    const label = makeTextElement('section', `ims-print-asset-label${asset.documentType === 'ICS' ? ' ims-print-barcode-label' : ''}`, '');
     const heading = makeTextElement('header', 'ims-print-asset-heading', '');
     heading.append(
       makeTextElement('p', '', `${asset.documentType} · ${asset.classification}`),
       makeTextElement('h2', '', asset.itemName),
-      makeTextElement('p', '', `${asset.itemCode} · ${asset.issuanceReference}`)
+      makeTextElement('p', '', asset.propertyNumber
+        ? `${asset.itemCode} · Property No. ${asset.propertyNumber}`
+        : asset.itemCode)
     );
-    const qr = makeTextElement('div', 'ims-print-asset-qr', '');
-    qr.setAttribute('aria-label', `QR code for ${asset.itemName}`);
-    new window.QRCode(qr, {
-      text: result.url,
-      width: 240,
-      height: 240,
-      correctLevel: window.QRCode.CorrectLevel.M
-    });
+
+    if (asset.documentType === 'PAR') {
+      const qr = makeTextElement('div', 'ims-print-asset-qr', '');
+      qr.setAttribute('aria-label', `QR code for ${asset.itemName}`);
+      new window.QRCode(qr, {
+        text: qrUrl,
+        width: 240,
+        height: 240,
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+      label.append(heading, qr);
+    } else {
+      const barcode = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      barcode.classList.add('ims-print-asset-barcode');
+      barcode.setAttribute('role', 'img');
+      barcode.setAttribute('aria-label', `Barcode for ${asset.itemName}`);
+      JsBarcode(barcode, asset.itemCode, {
+        format: 'CODE128',
+        width: 2,
+        height: 42,
+        displayValue: true,
+        fontSize: 12,
+        margin: 4
+      });
+      label.append(heading, barcode);
+    }
+
     const info = makeTextElement('p', 'ims-print-asset-info', [
-      asset.propertyNumber && `Property No.: ${asset.propertyNumber}`,
-      asset.quantity && `Quantity: ${asset.quantity} ${asset.unit}`.trim(),
-      asset.issuedOn && `Issued: ${asset.issuedOn}`
+      `Quantity: ${asset.quantity} ${asset.unit}`.trim(),
+      asset.dateAcquired && `Date acquired: ${asset.dateAcquired}`
     ].filter(Boolean).join(' · '));
-    label.append(heading, qr, info);
+    label.append(info);
     printDocument.append(label);
 
     const originalTitle = document.title;
-    document.title = 'CBSUA-Asset-QR-Codes';
+    document.title = `CBSUA-${asset.documentType}-Asset-Code`;
     printDocument.hidden = false;
     window.addEventListener('afterprint', () => {
       printDocument.hidden = true;
@@ -686,7 +691,7 @@ window.IMS.pageFeatures.push(() => {
     }
 
     if (type === 'form' || type === 'ris') {
-      const documentType = type === 'ris' ? 'RIS' : request.documentType || 'RIS';
+      const documentType = type === 'ris' ? 'RIS' : getIssueDocumentType(item);
       if (!officialFormNames[documentType]) {
         showToast('This request has an unsupported official form type.');
         return;
@@ -818,12 +823,12 @@ window.IMS.pageFeatures.push(() => {
   document.querySelectorAll('[data-issue-document]').forEach(button => {
     button.addEventListener('click', () => {
       const type = button.dataset.issueDocument;
-      const operation = type === 'qr' ? exportAssetQrCodes() : printSupplyDocument(type);
+      const operation = type === 'asset-code' ? printSelectedAssetCode() : printSupplyDocument(type);
       operation.catch(error => {
         console.error('Could not generate the requested print document.', error);
-        const documentType = selectedRequest?.documentType || 'RIS';
-        const documentName = type === 'qr'
-          ? 'QR codes'
+        const documentType = getIssueDocumentType(selectedItem);
+        const documentName = type === 'asset-code'
+          ? documentType === 'PAR' ? 'the QR code' : 'the barcode'
           : officialFormNames[documentType] || 'official form';
         showToast(`Could not create the ${documentName}: ${error.message}`);
       });
@@ -831,13 +836,9 @@ window.IMS.pageFeatures.push(() => {
   });
   window.addEventListener('ims:issuance-saved', event => {
     lastIssuance = event.detail;
-    refreshAssetQrOptions(true);
   });
   requestSelect.addEventListener('change', () => updatePreview(true));
   quantityInput.addEventListener('input', () => updatePreview());
   window.addEventListener('ims:records-updated', refreshRequests);
-  window.addEventListener('ims:records-updated', () => {
-    refreshAssetQrOptions();
-  });
   refreshRequests();
 });

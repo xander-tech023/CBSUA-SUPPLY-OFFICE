@@ -1,3 +1,5 @@
+const reportHeaderUrl = new URL('../Image/form-header.png', import.meta.url).href;
+
 window.IMS.pageFeatures.push(() => {
   const { getLocalRecords } = window.IMS;
   const table = document.querySelector('#itemTableBody');
@@ -25,15 +27,17 @@ window.IMS.pageFeatures.push(() => {
   const selects = [...document.querySelectorAll('main select')].slice(0, 2);
   const filterButtons = [...document.querySelectorAll('main button')]
     .filter(button => /^(All items|In stock|Low stock|Out of stock|Expiring soon)/.test(button.textContent.trim()));
-  const categorySelect = document.querySelectorAll('#addItemForm select')[0];
   const categoryFilter = selects[0];
+  const itemForm = document.querySelector('#addItemForm');
+  const itemSelects = [...(itemForm?.querySelectorAll('select') || [])];
+  const itemCategorySelect = itemSelects[0];
+  const itemSupplierSelect = itemSelects[1];
   const categoryModal = document.querySelector('#addCategoryModal');
   const categoryForm = document.querySelector('#addCategoryForm');
   const categoryIdInput = document.querySelector('#categoryId');
   const categoryNameInput = document.querySelector('#categoryName');
   let savedCategories = [];
   let categoryModalOpener = null;
-  const supplierSelect = document.querySelectorAll('#addItemForm select')[1];
   const supplierFilter = selects[1];
   const card = table.closest('.stat-card');
   const pagination = card?.querySelector('.flex.gap-2');
@@ -48,25 +52,46 @@ window.IMS.pageFeatures.push(() => {
   }
 
   function addCategoryOption(category) {
-    if ([...categorySelect.options].some(option =>
-      getCategoryName(option).toLowerCase() === category.name.toLowerCase())) return;
-    const itemOption = document.createElement('option');
-    itemOption.value = category.name;
-    itemOption.textContent = category.name;
-    categorySelect.append(itemOption);
-
-    const filterOption = document.createElement('option');
-    filterOption.value = category.name;
-    filterOption.textContent = category.name;
-    categoryFilter.append(filterOption);
+    if (![...categoryFilter.options].some(option =>
+      getCategoryName(option).toLowerCase() === category.name.toLowerCase())) {
+      const filterOption = document.createElement('option');
+      filterOption.value = category.name;
+      filterOption.textContent = category.name;
+      categoryFilter.append(filterOption);
+    }
+    if (itemCategorySelect && ![...itemCategorySelect.options].some(option =>
+      option.value.toLowerCase() === category.name.toLowerCase())) {
+      const itemOption = document.createElement('option');
+      itemOption.value = category.name;
+      itemOption.textContent = category.name;
+      itemCategorySelect.append(itemOption);
+    }
   }
 
   function loadCategories() {
-    [...categoryFilter.options].slice(1).forEach(option => {
-      option.value = getCategoryName(option);
-    });
+    const previousFilter = categoryFilter.value;
+    const previousItemCategory = itemCategorySelect?.value || '';
+    categoryFilter.replaceChildren();
+    itemCategorySelect?.replaceChildren();
+    const allOption = document.createElement('option');
+    allOption.value = '';
+    allOption.textContent = 'All categories';
+    categoryFilter.append(allOption);
+    if (itemCategorySelect) {
+      const chooseOption = document.createElement('option');
+      chooseOption.value = '';
+      chooseOption.textContent = 'Select a category';
+      itemCategorySelect.append(chooseOption);
+    }
     savedCategories = getLocalRecords('categories');
     savedCategories.forEach(addCategoryOption);
+    if ([...categoryFilter.options].some(option => option.value === previousFilter)) {
+      categoryFilter.value = previousFilter;
+    }
+    if (itemCategorySelect
+      && [...itemCategorySelect.options].some(option => option.value === previousItemCategory)) {
+      itemCategorySelect.value = previousItemCategory;
+    }
   }
 
   function validateCategoryName() {
@@ -75,8 +100,7 @@ window.IMS.pageFeatures.push(() => {
     if (!name) message = 'Enter a category name.';
     else if (name.length < 2) message = 'Category names must contain at least 2 characters.';
     else if (name.length > 50) message = 'Category names must contain no more than 50 characters.';
-    else if ([...categorySelect.options].some(option =>
-      getCategoryName(option).toLowerCase() === name.toLowerCase())) {
+    else if (savedCategories.some(category => category.name.toLowerCase() === name.toLowerCase())) {
       message = 'This category already exists.';
     }
     categoryNameInput.setCustomValidity(message);
@@ -218,37 +242,143 @@ window.IMS.pageFeatures.push(() => {
   }
 
   function refreshSuppliers() {
-    if (supplierSelect) {
-      const previousValue = supplierSelect.value;
-      supplierSelect.replaceChildren();
-      getLocalRecords('suppliers').forEach(supplier => {
-        const option = document.createElement('option');
-        option.value = supplier.name;
-        option.textContent = supplier.name;
-        supplierSelect.append(option);
-      });
-      if ([...supplierSelect.options].some(option => option.value === previousValue)) {
-        supplierSelect.value = previousValue;
-      }
-    }
-
     if (!supplierFilter) return;
     const previousFilter = supplierFilter.value;
+    const previousItemSupplier = itemSupplierSelect?.value || '';
     supplierFilter.replaceChildren();
+    itemSupplierSelect?.replaceChildren();
     const allOption = document.createElement('option');
     allOption.textContent = 'All suppliers';
     supplierFilter.append(allOption);
+    if (itemSupplierSelect) {
+      const chooseOption = document.createElement('option');
+      chooseOption.value = '';
+      chooseOption.textContent = 'Select a supplier';
+      itemSupplierSelect.append(chooseOption);
+    }
     getLocalRecords('suppliers').forEach(supplier => {
       const option = document.createElement('option');
       option.textContent = supplier.name;
       option.value = supplier.name;
       supplierFilter.append(option);
+      if (itemSupplierSelect) {
+        const itemOption = document.createElement('option');
+        itemOption.textContent = supplier.name;
+        itemOption.value = supplier.name;
+        itemSupplierSelect.append(itemOption);
+      }
     });
     if ([...supplierFilter.options].some(option => option.value === previousFilter)) {
       supplierFilter.value = previousFilter;
     }
+    if (itemSupplierSelect
+      && [...itemSupplierSelect.options].some(option => option.value === previousItemSupplier)) {
+      itemSupplierSelect.value = previousItemSupplier;
+    }
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character]);
+  }
+
+  function printInventoryReport() {
+    const items = [...getLocalRecords('items')]
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const lowStockCount = items.filter(window.IMS.isLowStock).length;
+    const outOfStockCount = items.filter(item => Number(item.quantity) <= 0).length;
+    const reportWindow = window.open('', '_blank');
+    if (!reportWindow) {
+      return window.IMS.showToast('Allow pop-ups to open the inventory report for printing.');
+    }
+
+    const rows = items.map(item => {
+      const quantity = Number(item.quantity) || 0;
+      const initialQuantity = Number(item.initialQuantity) || 0;
+      const lowStock = window.IMS.isLowStock(item);
+      const outOfStock = quantity <= 0;
+      const expiresSoon = item.status === 'Expiring soon' || item.status === 'Low expiring';
+      const status = outOfStock
+        ? 'Out of stock'
+        : lowStock && expiresSoon
+          ? 'Low stock · Expiring soon'
+          : lowStock
+            ? 'Low stock'
+            : item.status || 'In stock';
+      const rowClass = outOfStock ? 'out-of-stock' : lowStock ? 'low-stock' : '';
+      return `<tr class="${rowClass}">
+        <td>${escapeHtml(item.id)}</td>
+        <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.description)}</small></td>
+        <td>${escapeHtml(item.category || '—')}</td>
+        <td>${escapeHtml(item.supplyClassification || '—')}</td>
+        <td class="number">${quantity.toLocaleString()} ${escapeHtml(item.unit)}</td>
+        <td class="number">${initialQuantity > 0 ? (initialQuantity * 0.25).toLocaleString() : '—'}</td>
+        <td>${escapeHtml(item.supplier || '—')}</td>
+        <td>${escapeHtml(item.expiry || '—')}</td>
+        <td>${escapeHtml(status)}</td>
+      </tr>`;
+    }).join('');
+
+    reportWindow.document.title = 'CBSUA-Inventory-Report';
+    reportWindow.document.write(`<!doctype html>
+      <html lang="en"><head><meta charset="utf-8"><title>CBSUA Inventory Report</title>
+      <style>
+        @page { size: landscape; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body { color: #111827; font: 10px/1.35 Arial, sans-serif; margin: 0; }
+        header { margin-bottom: 12px; text-align: center; }
+        header img { display: block; height: auto; margin: 0 auto 10px; max-width: 100%; }
+        h1 { font-size: 18px; margin: 0; }
+        .meta, .summary { color: #374151; margin: 6px 0 12px; text-align: center; }
+        .summary { display: flex; justify-content: center; gap: 24px; font-weight: 700; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #9ca3af; padding: 5px; text-align: left; vertical-align: top; }
+        th { background: #e5e7eb; }
+        .number { text-align: right; white-space: nowrap; }
+        small { color: #4b5563; display: block; margin-top: 2px; }
+        .low-stock { background: #fffbeb; }
+        .out-of-stock { background: #fef2f2; }
+        #reportNotice { color: #b91c1c; display: none; font-weight: 700; margin: 12px; text-align: center; }
+        @media screen { body { padding: 16px; } }
+      </style></head><body>
+      <header><img src="${escapeHtml(reportHeaderUrl)}" alt="CBSUA form header">
+        <h1>Inventory Report</h1>
+      </header>
+      <p class="meta">Generated ${escapeHtml(new Intl.DateTimeFormat('en', {
+        dateStyle: 'long',
+        timeStyle: 'short'
+      }).format(new Date()))}</p>
+      <div class="summary">
+        <span>Total items: ${items.length}</span>
+        <span>Low stock: ${lowStockCount}</span>
+        <span>Out of stock: ${outOfStockCount}</span>
+      </div>
+      <p id="reportNotice"></p>
+      <table><thead><tr>
+        <th>Item ID</th><th>Item</th><th>Category</th><th>Classification</th>
+        <th>On hand</th><th>Low-stock alert at (25% opening)</th><th>Supplier</th><th>Expiry</th><th>Status</th>
+      </tr></thead><tbody>${rows || '<tr><td colspan="9">No inventory items are recorded.</td></tr>'}</tbody></table>
+      <script>
+        window.addEventListener('load', () => {
+          const header = document.querySelector('header img');
+          if (!header?.naturalWidth) {
+            const notice = document.getElementById('reportNotice');
+            notice.style.display = 'block';
+            notice.textContent = 'The report header image could not be loaded. Check the image path before printing.';
+            return;
+          }
+          setTimeout(() => { window.focus(); window.print(); }, 250);
+        });
+      </script></body></html>`);
+    reportWindow.document.close();
+  }
+
+  document.getElementById('exportInventoryReport')?.addEventListener('click', printInventoryReport);
   search?.addEventListener('input', update);
   selects.forEach(select => select.addEventListener('change', update));
   window.addEventListener('ims:records-updated', update);
@@ -298,7 +428,6 @@ window.IMS.pageFeatures.push(() => {
     if (!category) return;
     loadCategories();
     addCategoryOption(category);
-    categorySelect.value = name;
     closeCategoryModal();
     window.IMS.showToast(`${category.id} — ${name} added successfully.`);
   });

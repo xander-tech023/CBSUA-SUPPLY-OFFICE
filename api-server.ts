@@ -91,8 +91,8 @@ function createScannerUrl(appUrl, request, asset) {
     if (value) payload[field] = value;
   }
   payload.documentType = documentType;
-  if (!payload.itemCode || !payload.itemName || !payload.issuanceReference) {
-    throw new Error('Asset code, item name, and issuance reference are required.');
+  if (!payload.itemCode || !payload.itemName) {
+    throw new Error('Asset code and item name are required.');
   }
 
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');

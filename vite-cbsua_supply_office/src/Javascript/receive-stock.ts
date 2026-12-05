@@ -6,6 +6,11 @@ window.IMS.pageFeatures.push(() => {
   const supplierSelect = form.querySelector('#receiveSupplier');
   const itemSelect = form.querySelector('#receiveItem');
   const quantityInput = form.querySelector('#receiveQuantity');
+  const newItemFields = form.querySelector('[data-new-item-fields]');
+  const newItemControls = [...(newItemFields?.querySelectorAll('input, select, textarea') || [])];
+  const newItemName = form.querySelector('#receiveNewItemName');
+  const newItemUnit = form.querySelector('#receiveNewItemUnit');
+  const newItemCategoryList = form.querySelector('#receiveItemCategories');
   const receiptUpload = form.querySelector('#receiptUpload');
   const uploadZone = receiptUpload?.closest('.upload-zone');
   const uploadLabel = uploadZone?.querySelector('p');
@@ -41,7 +46,15 @@ window.IMS.pageFeatures.push(() => {
 
   function updatePreview() {
     const item = getLocalRecords('items').find(record => record.id === itemSelect.value);
+    const receivingNewItem = itemSelect.value === '__new_item__';
     const received = Number(quantityInput.value) || 0;
+    const before = item ? Number(item.quantity) || 0 : 0;
+    const unit = item?.unit || (receivingNewItem ? newItemUnit.value.trim() : '') || '';
+    const itemName = item
+      ? `${item.id} — ${item.name}`
+      : receivingNewItem
+        ? `New item — ${newItemName.value.trim() || 'item details required'}`
+        : 'Choose an inventory item';
     const receiptReference = window.IMS.nextRecordId(
       'receipts', `RCV-${new Date().getFullYear()}-`, 0
     );
@@ -52,25 +65,64 @@ window.IMS.pageFeatures.push(() => {
     if (readyValues[1]) readyValues[1].textContent = supplierSelect.selectedOptions[0]?.textContent || '—';
     if (readyValues[2]) readyValues[2].textContent = window.IMS.currentUser.name;
     if (readyValues[3]) readyValues[3].textContent = form.dataset.attachmentName || 'No attachment selected';
-    if (!previewCard || !item) return;
+    if (!previewCard) return;
     const name = previewCard.querySelector('p.text-sm');
     const total = previewCard.querySelector('.text-4xl');
     const rows = [...previewCard.querySelectorAll('.flex.justify-between')];
-    if (name) name.textContent = `${item.id} — ${item.name}`;
-    if (total) total.textContent = String(item.quantity + received);
-    [item.quantity, `+${received}`, item.quantity + received].forEach((value, index) => {
+    if (name) name.textContent = itemName;
+    if (total) total.textContent = String(before + received);
+    [before, `+${received}`, before + received].forEach((value, index) => {
       const output = rows[index]?.querySelector('span:last-child');
-      if (output) output.textContent = `${value} ${item.unit}`;
+      if (output) output.textContent = `${value} ${unit}`.trim();
     });
     const unitLabel = previewCard.querySelector('.text-center p.text-sm');
-    if (unitLabel) unitLabel.textContent = `${item.unit} after saving this receipt`;
+    if (unitLabel) unitLabel.textContent = unit
+      ? `${unit} after saving this receipt`
+      : 'after saving this receipt';
     const previewNote = previewCard.querySelector('p.text-xs');
-    if (previewNote) previewNote.textContent = `Preview only — inventory currently shows ${item.quantity} ${item.unit}.`;
+    if (previewNote) {
+      previewNote.textContent = item
+        ? `Preview only — Inventory currently shows ${before} ${unit}.`
+        : receivingNewItem
+          ? 'The new item and this delivery are saved together. Inventory updates only after the receipt succeeds.'
+          : 'Select an item or choose “Receive a new item” to preview this delivery.';
+    }
+  }
+
+  function updateNewItemFields() {
+    const enabled = itemSelect.value === '__new_item__';
+    if (newItemFields) newItemFields.hidden = !enabled;
+    newItemControls.forEach(control => { control.disabled = !enabled; });
+    updatePreview();
   }
 
   function refreshOptions() {
     populateOptions(supplierSelect, getLocalRecords('suppliers'), entry => entry.id, entry => entry.name, 'No suppliers available');
-    populateOptions(itemSelect, getLocalRecords('items'), entry => entry.id, entry => `${entry.id} — ${entry.name}`, 'No inventory items available');
+    const previousItem = itemSelect.value;
+    itemSelect.replaceChildren();
+    const itemPlaceholder = document.createElement('option');
+    itemPlaceholder.value = '';
+    itemPlaceholder.textContent = 'Choose an inventory item or receive a new item';
+    itemSelect.append(itemPlaceholder);
+    const newItemOption = document.createElement('option');
+    newItemOption.value = '__new_item__';
+    newItemOption.textContent = 'Receive a new item';
+    itemSelect.append(newItemOption);
+    getLocalRecords('items').forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.id;
+      option.textContent = `${item.id} — ${item.name}`;
+      itemSelect.append(option);
+    });
+    if ([...itemSelect.options].some(option => option.value === previousItem)) {
+      itemSelect.value = previousItem;
+    }
+    newItemCategoryList.replaceChildren();
+    getLocalRecords('categories').forEach(category => {
+      const option = document.createElement('option');
+      option.value = category.name;
+      newItemCategoryList.append(option);
+    });
     const currentDate = new Date();
     currentDate.setMinutes(currentDate.getMinutes() - currentDate.getTimezoneOffset());
     form.querySelector('#receivedDate').value = currentDate.toISOString().slice(0, 10);
@@ -81,10 +133,12 @@ window.IMS.pageFeatures.push(() => {
     updatePreview();
   }
 
-  itemSelect.addEventListener('change', updatePreview);
+  itemSelect.addEventListener('change', updateNewItemFields);
   quantityInput.addEventListener('input', updatePreview);
+  [newItemName, newItemUnit].forEach(input => input.addEventListener('input', updatePreview));
   window.addEventListener('ims:records-updated', refreshOptions);
   refreshOptions();
+  updateNewItemFields();
 
   function setAttachment(file) {
     if (!file) return;

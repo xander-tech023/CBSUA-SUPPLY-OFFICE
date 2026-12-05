@@ -73,8 +73,11 @@
           <button type="button" data-open-category-modal class="px-4 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50">
             + Add categories
           </button>
-          <button type="button" data-open-modal class="px-4 py-2 bg-cbsua-primary text-white rounded-lg text-sm font-medium hover:bg-green-700">
-            + Add item
+          <a href="receive_stock.html" class="px-4 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50">
+            Receive stock first
+          </a>
+          <button id="exportInventoryReport" type="button" class="px-4 py-2 bg-cbsua-primary text-white rounded-lg text-sm font-medium hover:bg-green-700">
+            Export Inventory Report
           </button>
         </div>
       </div>
@@ -227,84 +230,60 @@
     </main>
   </div>
 
-  <!-- Add Item Modal -->
-  <div id="addItemModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
-    <div class="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 m-4">
-      <div class="flex justify-between items-center mb-6">
-        <h3 class="text-xl font-bold">Add a new inventory item</h3>
+  <!-- Item details dialog; new item records are created from Receive Stock. -->
+  <div id="addItemModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50">
+    <div class="m-4 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6">
+      <div class="mb-6 flex items-center justify-between">
+        <h3 class="text-xl font-bold">Edit inventory item</h3>
         <button type="button" data-close-modal class="text-cbsua-muted hover:text-black" aria-label="Close dialog">✕</button>
       </div>
       <form id="addItemForm" class="space-y-5">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label for="itemInventoryId" class="block font-medium mb-2">Inventory ID *</label>
-            <input id="itemInventoryId" type="text" readonly class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" placeholder="Generated automatically" required />
-          </div>
-          <div>
-            <label class="block font-medium mb-2">Item name *</label>
-            <input type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="Packing tape, 48mm" required />
-          </div>
+        <input id="itemInventoryId" type="hidden" />
+        <div>
+          <label class="mb-2 block font-medium">Item name *</label>
+          <input type="text" maxlength="200" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required />
         </div>
         <div>
-          <label class="block font-medium mb-2">Description</label>
-          <textarea class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Clear packaging tape, 48mm × 50m; for document and supply parcels."></textarea>
+          <label class="mb-2 block font-medium">Description</label>
+          <textarea rows="2" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5"></textarea>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label class="block font-medium mb-2">Category *</label>
-            <select class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-              <option>Paper supplies</option>
-              <option>Writing tools</option>
-              <option>Printing</option>
-              <option>Cleaning</option>
-              <option>Office essentials</option>
+            <label class="mb-2 block font-medium">Category *</label>
+            <select class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required></select>
+          </div>
+          <div>
+            <label class="mb-2 block font-medium">Supplier *</label>
+            <select class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required></select>
+          </div>
+          <div>
+            <label class="mb-2 block font-medium">Supply classification *</label>
+            <select class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required>
+              <option value="Consumable">Consumable</option>
+              <option value="Semi-expendable">Semi-expendable</option>
+              <option value="Fixed Asset">Fixed Asset</option>
             </select>
           </div>
           <div>
-            <label class="block font-medium mb-2">Supplier *</label>
-            <select class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-              <option>Bicol Office Depot</option>
-              <option>Sipocot Print Supply</option>
-              <option>Camarines Essentials</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label for="itemSupplyClassification" class="block font-medium mb-2">Supply classification *</label>
-          <select id="itemSupplyClassification" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" required>
-            <option value="" selected disabled>Choose a supply classification</option>
-            <option value="Consumable Item">Consumable Item</option>
-            <option value="Semi-Expendable Item">Semi-Expendable Item</option>
-            <option value="Fixed Asset Item">Fixed Asset Item</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label class="block font-medium mb-2">Unit *</label>
-            <input type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="rolls" required />
+            <label class="mb-2 block font-medium">Unit *</label>
+            <input type="text" maxlength="40" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required />
           </div>
           <div>
-            <label for="itemLowStockThreshold" class="block font-medium mb-2">Low-stock alert at 25% of opening stock</label>
-            <input id="itemLowStockThreshold" type="number" min="0" step="0.01" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" value="1.25" readonly required />
+            <label class="mb-2 block font-medium">Minimum quantity</label>
+            <input type="number" min="0" step="0.01" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
           </div>
-        </div>
-        <div class="bg-cbsua-light p-4 rounded-lg">
-          <p class="font-medium mb-3">Opening stock</p>
-          <p class="text-sm text-cbsua-muted mb-3">One-time starting balance, not a delivery transaction.</p>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label class="block font-medium mb-2">Opening quantity *</label>
-              <input id="itemOpeningQuantity" type="number" min="0" step="1" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" value="5" required />
-            </div>
-            <div>
-              <label class="block font-medium mb-2">Optional expiry date</label>
-              <input type="date" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" />
-            </div>
+          <div>
+            <label class="mb-2 block font-medium">On-hand quantity (read-only)</label>
+            <input type="number" min="0" step="0.01" class="w-full rounded-lg border border-cbsua-border bg-gray-100 px-4 py-2.5" readonly />
+          </div>
+          <div>
+            <label class="mb-2 block font-medium">Expiry date</label>
+            <input type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
           </div>
         </div>
         <div class="flex justify-end gap-3 pt-2">
-          <button type="button" data-close-modal class="px-4 py-2 border border-cbsua-border rounded-lg font-medium hover:bg-gray-50">Cancel</button>
-          <button type="submit" class="px-4 py-2 bg-cbsua-primary text-white rounded-lg font-medium hover:bg-green-700">Save item</button>
+          <button type="button" data-close-modal class="rounded-lg border border-cbsua-border px-4 py-2 font-medium hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700">Save changes</button>
         </div>
       </form>
     </div>
