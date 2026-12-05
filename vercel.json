@@ -1,5 +1,5 @@
 {
-  "installCommand": "npm install --no-audit --no-fund",
+  "installCommand": "npm install --include=dev --no-audit --no-fund",
   "buildCommand": "npm run build",
   "outputDirectory": "vite-cbsua_supply_office/dist",
   "headers": [

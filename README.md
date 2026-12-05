@@ -77,7 +77,7 @@ The repository includes a Vercel configuration for the static multi-page fronten
 
 ### Configure Vercel
 
-1. Import the repository into Vercel with the repository root as the project root. The root npm workspace installs both dependency sets from the root lockfile. The checked-in `vercel.json` runs the server and frontend builds, publishes `vite-cbsua_supply_office/dist`, and routes `/api/*` to the shared API function.
+1. Import the repository into Vercel with the repository root as the project root. The root npm workspace installs both dependency sets from the root lockfile, including the frontend build tools even when `NODE_ENV=production`. The checked-in `vercel.json` runs the server and frontend builds, publishes `vite-cbsua_supply_office/dist`, and routes `/api/*` to the shared API function.
 2. Add these environment variables to **Production**, and add them to Preview only if previews should access a separate test database:
    - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` for the Vercel runtime database account.
    - `DB_SSL=1` (and `DB_SSL_CA` only when the database provider requires a custom CA).
