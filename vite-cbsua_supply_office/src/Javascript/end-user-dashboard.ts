@@ -1,5 +1,45 @@
+const requestedView = new URLSearchParams(location.search).get('view');
+const pageView = requestedView === 'items' || requestedView === 'requests'
+  ? requestedView
+  : 'dashboard';
+const pageContent = {
+  dashboard: {
+    title: 'My Dashboard',
+    description: "Track your office's requests and allocations."
+  },
+  items: {
+    title: 'Available Items',
+    description: 'Browse in-stock supplies and submit a request for your office.'
+  },
+  requests: {
+    title: 'Request History',
+    description: 'Review your requests and manage any that are still pending.'
+  }
+}[pageView];
+
+document.title = `${pageContent.title} — CBSUA Supply IMS`;
+const breadcrumb = document.querySelector('[data-end-user-breadcrumb]');
+const pageTitle = document.querySelector('[data-end-user-page-title]');
+const pageDescription = document.querySelector('[data-end-user-page-description]');
+if (breadcrumb) breadcrumb.textContent = `End User Workspace / ${pageContent.title}`;
+if (pageTitle) pageTitle.textContent = pageContent.title;
+if (pageDescription) pageDescription.textContent = pageContent.description;
+document.querySelectorAll<HTMLElement>('[data-end-user-view-section]').forEach(section => {
+  const isActive = section.dataset.endUserViewSection === pageView;
+  section.hidden = !isActive;
+  section.classList.toggle('hidden', !isActive);
+});
+document.querySelectorAll<HTMLAnchorElement>('[data-end-user-nav]').forEach(link => {
+  const isActive = link.dataset.endUserNav === pageView;
+  link.classList.toggle('active', isActive);
+  if (isActive) link.setAttribute('aria-current', 'page');
+  else link.removeAttribute('aria-current');
+});
+
 window.IMS.pageFeatures.push(() => {
   const availableItemList = document.getElementById('availableItemList');
+  const availableItemSearch = document.getElementById('availableItemSearch');
+  const availableItemCategory = document.getElementById('availableItemCategory');
   const officeItemAllocationList = document.getElementById('officeItemAllocationList');
   const requestList = document.getElementById('myRequestList');
   const itemSelect = document.getElementById('requestItem');
@@ -166,7 +206,7 @@ window.IMS.pageFeatures.push(() => {
       currentNotifications.forEach(notification => {
         const unread = !readKeys.has(notification.key);
         const link = document.createElement('a');
-        link.href = '#myRequests';
+        link.href = `end_user_dashboard.html?view=requests&requestId=${encodeURIComponent(notification.requestId)}`;
         link.dataset.notificationKey = notification.key;
         link.dataset.requestId = notification.requestId;
         link.className = `block border-b border-cbsua-border px-4 py-3 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700${unread ? ' bg-cbsua-light/50' : ''}`;
@@ -286,47 +326,62 @@ window.IMS.pageFeatures.push(() => {
   function renderAvailableItems(items) {
     if (!availableItemList) return;
     const availableItems = items.filter(item => Number(item.quantity) > 0);
+    const categories = [...new Set(availableItems.map(item => item.category || 'General supplies'))]
+      .sort((left, right) => left.localeCompare(right));
+    const selectedCategory = availableItemCategory?.value || '';
+    const searchTerm = availableItemSearch?.value.trim().toLocaleLowerCase() || '';
+    if (availableItemCategory) {
+      availableItemCategory.replaceChildren(new Option('All categories', ''));
+      categories.forEach(category => availableItemCategory.append(new Option(category, category)));
+      availableItemCategory.value = categories.includes(selectedCategory) ? selectedCategory : '';
+    }
+    const activeCategory = availableItemCategory?.value || '';
+    const filteredItems = availableItems.filter(item => {
+      const category = item.category || 'General supplies';
+      const searchableText = `${item.id} ${item.name} ${category} ${item.description || ''}`.toLocaleLowerCase();
+      return searchableText.includes(searchTerm) && (!activeCategory || category === activeCategory);
+    });
     availableItemList.replaceChildren();
 
-    if (!availableItems.length) {
-      const emptyState = document.createElement('p');
-      emptyState.className = 'col-span-full rounded-lg border border-dashed border-cbsua-border p-8 text-center text-sm text-cbsua-muted';
-      emptyState.textContent = 'There are no items currently available to request.';
-      availableItemList.append(emptyState);
+    if (!filteredItems.length) {
+      const emptyRow = document.createElement('tr');
+      const emptyCell = document.createElement('td');
+      emptyCell.colSpan = 7;
+      emptyCell.className = 'py-8 text-center text-sm text-cbsua-muted';
+      emptyCell.textContent = availableItems.length
+        ? 'No items match your search and category. Try adjusting the filters.'
+        : 'There are no items currently available to request.';
+      emptyRow.append(emptyCell);
+      availableItemList.append(emptyRow);
     } else {
-      availableItems.forEach(item => {
-        const card = document.createElement('article');
-        card.className = 'flex flex-col gap-3 rounded-xl border border-cbsua-border p-4';
-
-        const heading = document.createElement('div');
-        const name = document.createElement('h4');
-        name.className = 'font-semibold';
-        name.textContent = item.name;
-        const id = document.createElement('p');
-        id.className = 'text-xs text-cbsua-muted';
-        id.textContent = item.id;
-        heading.append(name, id);
-
-        const detail = document.createElement('p');
-        detail.className = 'text-sm text-cbsua-muted';
+      filteredItems.forEach(item => {
+        const row = document.createElement('tr');
+        row.className = 'border-b border-cbsua-border/50 last:border-b-0';
+        const category = item.category || 'General supplies';
         const remaining = window.IMS.getQuarterlyRequestLimitRemaining(
           item.id, window.IMS.currentUser?.office
         );
-        detail.textContent = `${item.category || 'General supplies'} · ${item.quantity} ${item.unit} available · ${remaining} ${item.unit} requestable this quarter`;
-
-        const actionRow = document.createElement('div');
-        actionRow.className = 'mt-auto flex items-center justify-between gap-3';
+        const cells = [item.id, item.name, category, `${item.quantity} ${item.unit}`, `${remaining} ${item.unit}`]
+          .map(value => {
+            const cell = document.createElement('td');
+            cell.className = 'py-3 pr-4';
+            cell.textContent = String(value);
+            return cell;
+          });
         const stockState = document.createElement('span');
         stockState.className = window.IMS.isLowStock(item)
-          ? 'text-xs font-medium text-amber-700'
-          : 'text-xs font-medium text-green-700';
+          ? 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800'
+          : 'rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800';
         stockState.textContent = window.IMS.isLowStock(item) ? 'Low stock' : 'Available';
+        const statusCell = document.createElement('td');
+        statusCell.className = 'py-3 pr-4';
+        statusCell.append(stockState);
 
         const requestButton = document.createElement('button');
         requestButton.type = 'button';
         requestButton.dataset.openModal = '';
         requestButton.dataset.requestItem = item.id;
-        requestButton.className = 'rounded-lg bg-cbsua-primary px-3 py-2 text-sm font-medium text-white hover:bg-green-700';
+        requestButton.className = 'whitespace-nowrap rounded-lg bg-cbsua-primary px-3 py-2 text-sm font-medium text-white hover:bg-green-700';
         requestButton.textContent = 'Request item';
         requestButton.disabled = remaining <= 0;
         if (requestButton.disabled) {
@@ -334,9 +389,11 @@ window.IMS.pageFeatures.push(() => {
           requestButton.title = 'No request allocation remains for this item this quarter.';
         }
 
-        actionRow.append(stockState, requestButton);
-        card.append(heading, detail, actionRow);
-        availableItemList.append(card);
+        const actionCell = document.createElement('td');
+        actionCell.className = 'py-2';
+        actionCell.append(requestButton);
+        row.append(...cells, statusCell, actionCell);
+        availableItemList.append(row);
       });
     }
 
@@ -472,6 +529,12 @@ window.IMS.pageFeatures.push(() => {
   itemSelect?.addEventListener('change', () => {
     updateQuantityLimit(window.IMS.getLocalRecords('items').filter(item => Number(item.quantity) > 0));
   });
+  availableItemSearch?.addEventListener('input', () => {
+    renderAvailableItems(window.IMS.getLocalRecords('items'));
+  });
+  availableItemCategory?.addEventListener('change', () => {
+    renderAvailableItems(window.IMS.getLocalRecords('items'));
+  });
   requestList?.addEventListener('click', async event => {
     const editButton = event.target.closest('[data-edit-request]');
     if (editButton) {
@@ -507,6 +570,13 @@ window.IMS.pageFeatures.push(() => {
     const requestId = link.dataset.requestId;
     renderNotifications(currentRequests);
     setNotificationPanelOpen(false);
+    if (pageView !== 'requests') {
+      const requestUrl = new URL('end_user_dashboard.html', location.href);
+      requestUrl.searchParams.set('view', 'requests');
+      requestUrl.searchParams.set('requestId', requestId);
+      window.location.href = requestUrl.toString();
+      return;
+    }
     const row = [...(requestList?.querySelectorAll('tr[data-request-id]') || [])]
       .find(entry => entry.dataset.requestId === requestId);
     row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -555,4 +625,9 @@ window.IMS.pageFeatures.push(() => {
     }
   });
   render();
+  const requestedRequestId = new URLSearchParams(location.search).get('requestId');
+  const requestedRow = [...(requestList?.querySelectorAll('tr[data-request-id]') || [])]
+    .find(row => row.dataset.requestId === requestedRequestId);
+  requestedRow?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  requestedRow?.focus({ preventScroll: true });
 });

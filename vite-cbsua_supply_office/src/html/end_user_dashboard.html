@@ -30,14 +30,14 @@
 
       <nav class="flex-1 min-h-0 overflow-hidden">
         <p class="uppercase text-xs text-white/40 mb-2">Workspace</p>
-        <a href="end_user_dashboard.html" class="sidebar-link active" aria-current="page">
+        <a href="end_user_dashboard.html?view=dashboard" class="sidebar-link active" data-end-user-nav="dashboard" aria-current="page">
           <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M4 18V9m6 9V5m6 13V12m4 6H4" stroke-linecap="round" stroke-linejoin="round"/></svg> My Dashboard
         </a>
-        <a href="#availableItems" class="sidebar-link">
+        <a href="end_user_dashboard.html?view=items" class="sidebar-link" data-end-user-nav="items">
           <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M7 5h.01M7 12h.01M7 19h.01" stroke-linecap="round" stroke-linejoin="round"/></svg> Available Items
         </a>
-        <a href="#myRequests" class="sidebar-link">
-          <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M8 5h11M8 12h11M8 19h11M4 5h.01M4 12h.01M4 19h.01" stroke-linecap="round" stroke-linejoin="round"/></svg> My Requests
+        <a href="end_user_dashboard.html?view=requests" class="sidebar-link" data-end-user-nav="requests">
+          <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M8 5h11M8 12h11M8 19h11M4 5h.01M4 12h.01M4 19h.01" stroke-linecap="round" stroke-linejoin="round"/></svg> Request History
         </a>
       </nav>
 
@@ -57,9 +57,9 @@
     <main class="flex-1 min-w-0 ml-0 lg:ml-64 p-6 pt-16 lg:pt-6">
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
         <div>
-          <h4 class="text-cbsua-muted text-sm">End User Workspace / Dashboard</h4>
-          <h2 class="text-2xl font-bold mt-1">My Supply Requests</h2>
-          <p class="text-cbsua-muted text-sm">Request available supplies and track requests for your office.</p>
+          <h4 class="text-cbsua-muted text-sm" data-end-user-breadcrumb>End User Workspace / Dashboard</h4>
+          <h2 class="text-2xl font-bold mt-1" data-end-user-page-title>My Dashboard</h2>
+          <p class="text-cbsua-muted text-sm" data-end-user-page-description>Track your office's requests and allocations.</p>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-3">
           <div class="relative">
@@ -91,6 +91,7 @@
         </div>
       </div>
 
+      <div data-end-user-view-section="dashboard">
       <section class="stat-card mb-6 border-l-4 border-cbsua-gold">
         <p class="text-sm text-cbsua-muted">Signed in as</p>
         <p class="mt-1 text-lg font-semibold" id="officeGreeting">Loading your office...</p>
@@ -123,8 +124,9 @@
         </div>
         <div id="officeItemAllocationList" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
       </section>
+      </div>
 
-      <section id="availableItems" class="stat-card mb-6">
+      <section id="availableItems" class="stat-card mb-6" data-end-user-view-section="items">
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-lg font-semibold">Available items</h3>
@@ -132,10 +134,37 @@
           </div>
           <button type="button" data-open-modal class="rounded-lg bg-cbsua-primary px-4 py-2 text-sm font-medium text-white hover:bg-green-700">+ New stock request</button>
         </div>
-        <div id="availableItemList" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
+        <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label for="availableItemSearch" class="mb-1 block text-sm font-medium">Search items</label>
+            <input id="availableItemSearch" type="search" class="form-input w-full" placeholder="Search by item name or ID" autocomplete="off">
+          </div>
+          <div>
+            <label for="availableItemCategory" class="mb-1 block text-sm font-medium">Category</label>
+            <select id="availableItemCategory" class="form-input w-full">
+              <option value="">All categories</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[760px] text-sm">
+            <thead>
+              <tr class="border-b border-cbsua-border text-left text-cbsua-muted">
+                <th scope="col" class="pb-3 pr-4 font-medium">Item ID</th>
+                <th scope="col" class="pb-3 pr-4 font-medium">Item</th>
+                <th scope="col" class="pb-3 pr-4 font-medium">Category</th>
+                <th scope="col" class="pb-3 pr-4 font-medium">In stock</th>
+                <th scope="col" class="pb-3 pr-4 font-medium">Requestable this quarter</th>
+                <th scope="col" class="pb-3 pr-4 font-medium">Status</th>
+                <th scope="col" class="pb-3 font-medium">Action</th>
+              </tr>
+            </thead>
+            <tbody id="availableItemList" aria-live="polite"></tbody>
+          </table>
+        </div>
       </section>
 
-      <section id="myRequests" class="stat-card">
+      <section id="myRequests" class="stat-card" data-end-user-view-section="requests">
         <div class="mb-4">
           <h3 class="text-lg font-semibold">My request history</h3>
           <p class="text-sm text-cbsua-muted">Review your requests and edit or cancel any that are still pending.</p>
