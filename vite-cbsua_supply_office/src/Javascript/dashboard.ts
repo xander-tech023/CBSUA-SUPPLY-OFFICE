@@ -25,6 +25,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let chart = null;
   let demandChart = null;
 
+  function showPasswordResetActionError(error) {
+    const message = error instanceof Error && error.message
+      ? error.message
+      : 'The password reset request could not be updated.';
+    window.IMS.showToast(message);
+  }
+
   function renderPasswordResetNotifications() {
     if (!notificationList || !notificationBadge || !notificationSummary) return;
     const requests = window.IMS.accounts.readPasswordResetRequests()
@@ -67,7 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
         rejectButton.addEventListener('click', () => {
           window.IMS.accounts.rejectPasswordReset(request.id)
             .then(() => window.IMS.showToast(`Password change request for ${request.username} rejected.`))
-            .catch(error => window.IMS.showToast(error.message));
+            .catch(showPasswordResetActionError);
         });
         const approveButton = document.createElement('button');
         approveButton.type = 'button';
@@ -76,7 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
         approveButton.addEventListener('click', () => {
           window.IMS.accounts.approvePasswordReset(request.id)
             .then(() => window.IMS.showToast(`Password change request for ${request.username} approved.`))
-            .catch(error => window.IMS.showToast(error.message));
+            .catch(showPasswordResetActionError);
         });
         actions.append(rejectButton, approveButton);
         item.append(actions);

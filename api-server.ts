@@ -114,6 +114,16 @@ function createJsonRateLimiter(limit, errorMessage) {
   });
 }
 
+function respondWithScannerLink(response, request, appUrl, asset) {
+  try {
+    response.json({ url: createScannerUrl(appUrl, request, asset) });
+  } catch (error) {
+    response.status(400).json({
+      error: error instanceof Error ? error.message : 'The scanner link could not be created.'
+    });
+  }
+}
+
 function createApplication(
   pool,
   options: { trustProxy?: boolean | number; serveStatic?: boolean } = {}
@@ -171,23 +181,11 @@ function createApplication(
   });
 
   app.get('/api/scanner-link', (request, response) => {
-    try {
-      response.json({ url: createScannerUrl(request.query.appUrl, request, null) });
-    } catch (error) {
-      response.status(400).json({
-        error: error instanceof Error ? error.message : 'The scanner link could not be created.'
-      });
-    }
+    respondWithScannerLink(response, request, request.query.appUrl, null);
   });
 
   app.post('/api/scanner-link', (request, response) => {
-    try {
-      response.json({ url: createScannerUrl(request.body?.appUrl, request, request.body?.asset) });
-    } catch (error) {
-      response.status(400).json({
-        error: error instanceof Error ? error.message : 'The scanner link could not be created.'
-      });
-    }
+    respondWithScannerLink(response, request, request.body?.appUrl, request.body?.asset);
   });
 
   registerDatabaseApi(app, pool);

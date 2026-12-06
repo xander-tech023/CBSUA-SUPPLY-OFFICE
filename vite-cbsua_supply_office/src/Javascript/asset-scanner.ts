@@ -11,6 +11,13 @@ function showStatus(message, isError = false) {
   statusMessage.classList.toggle('scanner-error', isError);
 }
 
+function showAssetDecodeError(error) {
+  const message = error instanceof Error && error.message
+    ? error.message
+    : 'This QR code contains invalid asset details.';
+  showStatus(message, true);
+}
+
 function decodeAssetPayload(encoded) {
   const unpadded = encoded.replace(/-/g, '+').replace(/_/g, '/');
   const base64 = unpadded.padEnd(Math.ceil(unpadded.length / 4) * 4, '=');
@@ -117,7 +124,7 @@ async function startCameraScanner() {
       await cameraScanner.clear();
       renderAsset(asset);
     } catch (error) {
-      showStatus(error.message || 'This QR code contains invalid asset details.', true);
+      showAssetDecodeError(error);
     }
   }, () => {});
 }
@@ -132,7 +139,7 @@ if (encodedAsset) {
   try {
     renderAsset(decodeAssetPayload(encodedAsset));
   } catch (error) {
-    showStatus(error.message || 'This QR code contains invalid asset details.', true);
+    showAssetDecodeError(error);
   }
 } else if (query.get('scan') === '1') {
   startCameraScanner();
