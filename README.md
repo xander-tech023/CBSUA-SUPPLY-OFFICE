@@ -9,10 +9,10 @@ For the easiest local setup, install dependencies once, then run the launcher fr
 
 ```text
 npm install
-npm run start:local
+npm start
 ```
 
-The launcher builds the frontend, prompts for the MySQL username and password without saving them to project files, tests the database login, and starts the API only after the database is ready. If the existing database has no initialized admin or staff password, it securely prompts you to set one. The application and REST API are served from the same origin at `http://127.0.0.1:3001/`. Press Enter at the MySQL password prompt only if that account has no password.
+`npm start` runs the Windows terminal launcher (`npm run start:local` is also available). The launcher builds the frontend, prompts for the MySQL username and password without saving them to project files, tests the database login, and starts the API only after the database is ready. If the existing database has no initialized admin or staff password, it securely prompts you to set one. The application and REST API are served from the same origin at `http://127.0.0.1:3001/`. Press Enter at the MySQL password prompt only if that account has no password.
 
 New account registration and password changes verify ownership of an `@cbsua.edu.ph` email address with a six-digit, expiring code. Before starting the app, copy `.env.example` to `.env` and set your email provider's SMTP host, port, username, password, and sender address. Set `EMAIL_OTP_SECRET` to a random secret of at least 32 characters (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). The API loads these values from `.env`; do not commit `.env` or share its secrets. The verification table is created automatically when the API starts.
 

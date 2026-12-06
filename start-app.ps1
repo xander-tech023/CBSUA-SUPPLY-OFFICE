@@ -34,8 +34,9 @@ $frontendRoot = Join-Path $repositoryRoot 'vite-cbsua_supply_office'
 if (-not (Test-Path (Join-Path $repositoryRoot 'node_modules'))) {
   throw 'Root dependencies are missing. Run npm install from the repository root first.'
 }
-if (-not (Test-Path (Join-Path $frontendRoot 'node_modules'))
-  -and -not (Test-Path (Join-Path $repositoryRoot 'node_modules\vite'))) {
+$hasFrontendDependencies = (Test-Path (Join-Path $frontendRoot 'node_modules')) `
+  -or (Test-Path (Join-Path $repositoryRoot 'node_modules\vite'))
+if (-not $hasFrontendDependencies) {
   throw 'Frontend dependencies are missing. Run npm install from the repository root first.'
 }
 
