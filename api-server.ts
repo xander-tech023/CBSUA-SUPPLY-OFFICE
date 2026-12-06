@@ -147,10 +147,14 @@ function createApplication(
     }
     return next();
   });
-  app.use('/api/auth', createJsonRateLimiter(
+  const authenticationRateLimiter = createJsonRateLimiter(
     30,
     'Too many authentication attempts. Please wait before trying again.'
-  ));
+  );
+  app.use('/api/auth', (request, response, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
+    return authenticationRateLimiter(request, response, next);
+  });
   const passwordResetReadLimiter = createJsonRateLimiter(
     60,
     'Too many password reset status checks. Please wait before trying again.'
