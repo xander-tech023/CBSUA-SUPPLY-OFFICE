@@ -1654,6 +1654,17 @@ html.dark .login-register:hover {
     transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   }
 
+  body:not(.login-page):not(.scanner-page) :is(
+    button[class*="px-"][class*="py-"]:not([data-select-supply-classification]),
+    a[class*="px-"][class*="py-"]
+  ) {
+    box-sizing: border-box;
+    min-height: 2.5rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
   body:not(.login-page):not(.scanner-page) button:not(:disabled),
   body:not(.login-page):not(.scanner-page) [role="button"] {
     cursor: pointer;
