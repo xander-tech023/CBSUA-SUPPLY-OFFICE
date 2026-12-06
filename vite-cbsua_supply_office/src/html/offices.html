@@ -162,9 +162,9 @@
         </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label for="officeQuotaCampusBudget" class="mb-2 block font-medium">Campus annual budget</label>
+            <label for="officeQuotaCampusBudget" class="mb-2 block font-medium">Campus PPMP (Project Procurement Management Plan)</label>
             <input id="officeQuotaCampusBudget" type="number" min="0" step="1" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required />
-            <p class="mt-1 text-xs text-cbsua-muted">Total units available to allocate across all offices this year.</p>
+            <p class="mt-1 text-xs text-cbsua-muted">Total approved units in the campus PPMP available to allocate across offices this year.</p>
           </div>
           <div>
             <label for="officeQuotaAnnualLimit" class="mb-2 block font-medium">This office's annual allocation</label>
@@ -477,7 +477,7 @@
       const remainingCampusBudget = Math.max(0, campusBudget - allocatedElsewhere - officeLimit);
       const quarterLimits = quarterLimitInputs.map(input => Number(input.value || 0));
       quotaSummary.textContent = `Already allocated to other offices: ${allocatedElsewhere} ${item.unit}. `
-        + `After saving, ${allocatedElsewhere + officeLimit} of ${campusBudget || 0} ${item.unit} will be assigned; `
+        + `After saving, ${allocatedElsewhere + officeLimit} of ${campusBudget || 0} ${item.unit} in the campus PPMP will be allocated; `
         + `${remainingCampusBudget} ${item.unit} will remain. Quarterly limits: `
         + quarterLimits.map((limit, index) => `Q${index + 1} ${limit}`).join(" · ")
         + `. Total: ${quarterLimits.reduce((total, limit) => total + limit, 0)} of ${officeLimit}.`;
@@ -647,7 +647,7 @@
       if (!Number.isSafeInteger(annualBudget) || annualBudget < 0
         || !Number.isSafeInteger(officeAnnualLimit) || officeAnnualLimit < 0
         || quarterLimits.some(limit => !Number.isSafeInteger(limit) || limit < 0)) {
-        return window.IMS.showToast("Enter whole-number annual budgets and allocations.");
+        return window.IMS.showToast("Enter whole-number PPMP quantities and allocations.");
       }
       if (quarterLimits.reduce((total, limit) => total + limit, 0) !== officeAnnualLimit) {
         return window.IMS.showToast("The quarterly limits must add up to the office's annual allocation.");
@@ -662,7 +662,7 @@
       const allocatedElsewhere = Math.max(0, allocated - Number(quota?.annualLimit || 0));
       if (allocatedElsewhere + officeAnnualLimit > annualBudget) {
         return window.IMS.showToast(
-          `Office allocations would total ${allocatedElsewhere + officeAnnualLimit}, above the campus budget of ${annualBudget}.`
+          `Office allocations would total ${allocatedElsewhere + officeAnnualLimit}, above the campus PPMP quantity of ${annualBudget}.`
         );
       }
       const submitButton = quotaForm.querySelector('button[type="submit"]');

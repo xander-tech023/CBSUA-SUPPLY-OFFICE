@@ -356,7 +356,10 @@ async function setOfficeItemQuota(connection, record, user) {
   if (year !== Number(calendarRows[0].allocation_year)) {
     throw new ApiError(400, 'Allocations can only be changed for the current year.');
   }
-  const annualBudget = allocationInteger(record.annualBudget, 'Campus annual budget');
+  const annualBudget = allocationInteger(
+    record.annualBudget,
+    'Campus PPMP quantity (Project Procurement Management Plan)'
+  );
   const officeAnnualLimit = allocationInteger(record.officeAnnualLimit, 'Office annual allocation');
   const quarterLimits = Array.isArray(record.quarterLimits) && record.quarterLimits.length === 4
     ? record.quarterLimits.map((limit, index) => allocationInteger(limit, `Q${index + 1} allocation`))
@@ -365,7 +368,7 @@ async function setOfficeItemQuota(connection, record, user) {
     throw new ApiError(400, 'Quarterly allocations must add up to the office annual allocation.');
   }
   if (officeAnnualLimit > annualBudget) {
-    throw new ApiError(400, 'An office allocation cannot exceed the campus annual budget.');
+    throw new ApiError(400, 'An office allocation cannot exceed the campus PPMP quantity.');
   }
 
   const item = await getItemByCode(connection, record.itemId, true);
@@ -396,7 +399,7 @@ async function setOfficeItemQuota(connection, record, user) {
   const totalAllocated = Number(otherAllocationRows[0].allocated) + officeAnnualLimit;
   if (totalAllocated > Number(budgetRows[0].annual_limit)) {
     throw new ApiError(409,
-      `This would allocate ${totalAllocated} ${item.unit}, exceeding the campus budget of ${Number(budgetRows[0].annual_limit)}.`);
+      `This would allocate ${totalAllocated} ${item.unit}, exceeding the campus PPMP quantity of ${Number(budgetRows[0].annual_limit)}.`);
   }
 
   await connection.execute(
