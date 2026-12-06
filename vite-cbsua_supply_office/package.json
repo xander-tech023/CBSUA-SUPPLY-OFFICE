@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start:local": "npm --prefix .. run start:local",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
