@@ -13,7 +13,7 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
       });
     } catch (error) {
       if (mayRetry && attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, 300 + Math.floor(Math.random() * 250)));
+        await new Promise(resolve => setTimeout(resolve, 300));
         continue;
       }
       throw new Error(
@@ -23,16 +23,7 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
     }
 
     if (mayRetry && attempt === 0 && [502, 503, 504].includes(response.status)) {
-      const retryAfter = response.headers.get('retry-after');
-      const retryAfterSeconds = Number(retryAfter);
-      const retryAfterDate = retryAfter ? Date.parse(retryAfter) - Date.now() : NaN;
-      const requestedDelay = Number.isFinite(retryAfterSeconds)
-        ? retryAfterSeconds * 1000
-        : retryAfterDate;
-      const delay = Number.isFinite(requestedDelay)
-        ? Math.max(300, Math.min(requestedDelay, 5000))
-        : 300;
-      await new Promise(resolve => setTimeout(resolve, delay + Math.floor(Math.random() * 250)));
+      await new Promise(resolve => setTimeout(resolve, 300));
       continue;
     }
     break;

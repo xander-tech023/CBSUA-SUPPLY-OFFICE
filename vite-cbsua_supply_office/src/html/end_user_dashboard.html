@@ -129,7 +129,7 @@
         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-lg font-semibold">Available items</h3>
-            <p class="text-sm text-cbsua-muted">Choose an item currently in stock to start a request.</p>
+            <p class="text-sm text-cbsua-muted">Choose an item currently in stock to start a request. Amber status marks low stock.</p>
           </div>
           <button type="button" data-open-modal class="rounded-lg bg-cbsua-primary px-4 py-2 text-sm font-medium text-white hover:bg-green-700">+ New stock request</button>
         </div>
@@ -146,7 +146,7 @@
           </div>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[760px] text-sm">
+          <table class="w-full min-w-[900px] text-sm">
             <thead>
               <tr class="border-b border-cbsua-border text-left text-cbsua-muted">
                 <th scope="col" class="pb-3 pr-4 font-medium">Item ID</th>
@@ -154,13 +154,14 @@
                 <th scope="col" class="pb-3 pr-4 font-medium">Category</th>
                 <th scope="col" class="pb-3 pr-4 font-medium">In stock</th>
                 <th scope="col" class="pb-3 pr-4 font-medium">Requestable this quarter</th>
-                <th scope="col" class="pb-3 pr-4 font-medium">Status</th>
+                <th scope="col" class="pb-3 pr-4 text-center font-medium">Status</th>
                 <th scope="col" class="pb-3 font-medium">Action</th>
               </tr>
             </thead>
             <tbody id="availableItemList" aria-live="polite"></tbody>
           </table>
         </div>
+        <nav id="availableItemPagination" class="mt-4 flex flex-col gap-3 border-t border-cbsua-border pt-4 sm:flex-row sm:items-center sm:justify-between" aria-label="Available item pages" aria-live="polite"></nav>
       </section>
 
       <section id="myRequests" class="stat-card" data-end-user-view-section="requests">
@@ -169,19 +170,20 @@
           <p class="text-sm text-cbsua-muted">Review your requests and edit or cancel any that are still pending.</p>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-sm">
+          <table class="w-full min-w-[900px] table-fixed text-sm">
             <thead>
               <tr class="border-b border-cbsua-border text-left text-cbsua-muted">
-                <th class="pb-3 pr-4 font-medium">Request / Date</th>
-                <th class="pb-3 pr-4 font-medium">Item / Quantity</th>
-                <th class="pb-3 pr-4 font-medium">Status</th>
-                <th class="pb-3 pr-4 font-medium">Action</th>
-                <th class="pb-3 font-medium">Purpose / Remarks</th>
+                <th class="w-[17%] pb-3 pr-4 font-medium">Request / Date</th>
+                <th class="w-[25%] pb-3 pr-4 font-medium">Item / Quantity</th>
+                <th class="w-[16%] pb-3 pr-4 font-medium">Status</th>
+                <th class="w-[21%] pb-3 pr-4 font-medium">Action</th>
+                <th class="w-[21%] pb-3 font-medium">Purpose / Remarks</th>
               </tr>
             </thead>
             <tbody id="myRequestList"></tbody>
           </table>
         </div>
+        <nav id="requestHistoryPagination" class="mt-4 flex flex-col gap-3 border-t border-cbsua-border pt-4 sm:flex-row sm:items-center sm:justify-between" aria-label="Request history pages" aria-live="polite"></nav>
       </section>
     </main>
   </div>

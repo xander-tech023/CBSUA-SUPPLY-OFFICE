@@ -40,8 +40,10 @@ window.IMS.pageFeatures.push(() => {
   const availableItemList = document.getElementById('availableItemList');
   const availableItemSearch = document.getElementById('availableItemSearch');
   const availableItemCategory = document.getElementById('availableItemCategory');
+  const availableItemPagination = document.getElementById('availableItemPagination');
   const officeItemAllocationList = document.getElementById('officeItemAllocationList');
   const requestList = document.getElementById('myRequestList');
+  const requestHistoryPagination = document.getElementById('requestHistoryPagination');
   const itemSelect = document.getElementById('requestItem');
   const quantityInput = document.getElementById('requestQuantity');
   const requestForm = document.getElementById('requestForm');
@@ -56,8 +58,53 @@ window.IMS.pageFeatures.push(() => {
     'semi-expendable': { label: 'Semi-expendable', itemClassification: 'semi-expendable' },
     'fixed-asset': { label: 'Fixed Asset', itemClassification: 'fixed asset' }
   };
+  const tablePageSize = 25;
+  const notificationLimit = 50;
   let currentRequests = [];
   let currentNotifications = [];
+  let filteredAvailableItems = [];
+  let hasAvailableItems = false;
+  let availableItemsPage = 1;
+  let requestHistoryPage = 1;
+
+  function renderPagination(container, currentPage, totalItems, pageSize, itemLabel, onPageChange) {
+    if (!container) return;
+    container.replaceChildren();
+    const totalPages = Math.ceil(totalItems / pageSize);
+    container.hidden = totalPages <= 1;
+    if (totalPages <= 1) return;
+
+    const firstItem = (currentPage - 1) * pageSize + 1;
+    const lastItem = Math.min(currentPage * pageSize, totalItems);
+    const summary = document.createElement('p');
+    summary.className = 'text-sm text-cbsua-muted';
+    summary.textContent = `Showing ${firstItem}–${lastItem} of ${totalItems} ${itemLabel}`;
+
+    const controls = document.createElement('div');
+    controls.className = 'flex items-center gap-2';
+    const addButton = (label, targetPage, disabled, control) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.pageControl = control;
+      button.className = 'rounded-lg border border-cbsua-border px-3 py-1.5 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+      button.textContent = label;
+      button.disabled = disabled;
+      button.setAttribute('aria-label', `${label} ${itemLabel} page`);
+      button.addEventListener('click', () => {
+        onPageChange(targetPage);
+        container.querySelector(`[data-page-control="${control}"]`)?.focus();
+      });
+      controls.append(button);
+    };
+    addButton('Previous', currentPage - 1, currentPage === 1, 'previous');
+    const pageIndicator = document.createElement('span');
+    pageIndicator.className = 'min-w-20 text-center text-sm text-cbsua-muted';
+    pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+    pageIndicator.setAttribute('aria-live', 'polite');
+    controls.append(pageIndicator);
+    addButton('Next', currentPage + 1, currentPage === totalPages, 'next');
+    container.append(summary, controls);
+  }
 
   function makeRequestRow(request) {
     const row = document.createElement('tr');
@@ -78,10 +125,10 @@ window.IMS.pageFeatures.push(() => {
     const itemCell = document.createElement('td');
     itemCell.className = 'py-3 pr-4';
     const itemName = document.createElement('p');
-    itemName.className = 'font-medium';
+    itemName.className = 'break-words font-medium';
     itemName.textContent = request.item || 'Item not recorded';
     const itemQuantity = document.createElement('p');
-    itemQuantity.className = 'text-xs text-cbsua-muted';
+    itemQuantity.className = 'break-words text-xs text-cbsua-muted';
     const formSummary = request.documentType
       ? `${request.supplyClassification || 'Classification not set'} · ${request.documentType}`
       : 'Existing request';
@@ -136,7 +183,7 @@ window.IMS.pageFeatures.push(() => {
     }
 
     const remarksCell = document.createElement('td');
-    remarksCell.className = 'py-3 text-cbsua-muted';
+    remarksCell.className = 'break-words py-3 text-cbsua-muted';
     remarksCell.textContent = request.remarks || '—';
     row.append(requestCell, itemCell, statusCell, actionCell, remarksCell);
     return row;
@@ -176,7 +223,7 @@ window.IMS.pageFeatures.push(() => {
     const user = window.IMS.currentUser;
     if (!user) return;
 
-    currentNotifications = requests.map(request => {
+    currentNotifications = requests.slice(0, notificationLimit).map(request => {
       const status = request.status || 'Pending';
       const messages = {
         Pending: ['Request pending', 'Your request is waiting for Supply Office review.'],
@@ -236,6 +283,12 @@ window.IMS.pageFeatures.push(() => {
         }
         notificationList.append(link);
       });
+      if (requests.length > notificationLimit) {
+        const note = document.createElement('p');
+        note.className = 'px-4 py-3 text-center text-xs text-cbsua-muted';
+        note.textContent = `Showing the latest ${notificationLimit} updates. Older requests are in Request History.`;
+        notificationList.append(note);
+      }
     }
 
     if (notificationBadge) {
@@ -323,38 +376,56 @@ window.IMS.pageFeatures.push(() => {
     updateQuantityLimit(selectableItems);
   }
 
-  function renderAvailableItems(items) {
-    if (!availableItemList) return;
-    const availableItems = items.filter(item => Number(item.quantity) > 0);
-    const categories = [...new Set(availableItems.map(item => item.category || 'General supplies'))]
-      .sort((left, right) => left.localeCompare(right));
-    const selectedCategory = availableItemCategory?.value || '';
+  function filterAvailableItems(items, availableItems = items.filter(item => Number(item.quantity) > 0)) {
+    hasAvailableItems = availableItems.length > 0;
     const searchTerm = availableItemSearch?.value.trim().toLocaleLowerCase() || '';
-    if (availableItemCategory) {
-      availableItemCategory.replaceChildren(new Option('All categories', ''));
-      categories.forEach(category => availableItemCategory.append(new Option(category, category)));
-      availableItemCategory.value = categories.includes(selectedCategory) ? selectedCategory : '';
-    }
     const activeCategory = availableItemCategory?.value || '';
     const filteredItems = availableItems.filter(item => {
       const category = item.category || 'General supplies';
       const searchableText = `${item.id} ${item.name} ${category} ${item.description || ''}`.toLocaleLowerCase();
       return searchableText.includes(searchTerm) && (!activeCategory || category === activeCategory);
     });
+    filteredAvailableItems = filteredItems;
+    availableItemsPage = Math.min(
+      availableItemsPage,
+      Math.max(1, Math.ceil(filteredAvailableItems.length / tablePageSize))
+    );
+    renderAvailableItemsPage();
+  }
+
+  function renderAvailableItems(items) {
+    if (!availableItemList) return;
+    const availableItems = items.filter(item => Number(item.quantity) > 0);
+    const categories = [...new Set(availableItems.map(item => item.category || 'General supplies'))]
+      .sort((left, right) => left.localeCompare(right));
+    const selectedCategory = availableItemCategory?.value || '';
+    if (availableItemCategory) {
+      availableItemCategory.replaceChildren(new Option('All categories', ''));
+      categories.forEach(category => availableItemCategory.append(new Option(category, category)));
+      availableItemCategory.value = categories.includes(selectedCategory) ? selectedCategory : '';
+    }
+    filterAvailableItems(items, availableItems);
+    renderRequestItemOptions(items);
+  }
+
+  function renderAvailableItemsPage() {
+    if (!availableItemList) return;
     availableItemList.replaceChildren();
 
-    if (!filteredItems.length) {
+    if (!filteredAvailableItems.length) {
       const emptyRow = document.createElement('tr');
       const emptyCell = document.createElement('td');
       emptyCell.colSpan = 7;
       emptyCell.className = 'py-8 text-center text-sm text-cbsua-muted';
-      emptyCell.textContent = availableItems.length
+      emptyCell.textContent = hasAvailableItems
         ? 'No items match your search and category. Try adjusting the filters.'
         : 'There are no items currently available to request.';
       emptyRow.append(emptyCell);
       availableItemList.append(emptyRow);
     } else {
-      filteredItems.forEach(item => {
+      const start = (availableItemsPage - 1) * tablePageSize;
+      const pageItems = filteredAvailableItems.slice(start, start + tablePageSize);
+      pageItems.forEach(item => {
         const row = document.createElement('tr');
         row.className = 'border-b border-cbsua-border/50 last:border-b-0';
         const category = item.category || 'General supplies';
@@ -368,13 +439,25 @@ window.IMS.pageFeatures.push(() => {
             cell.textContent = String(value);
             return cell;
           });
+        const lowStock = window.IMS.isLowStock(item);
         const stockState = document.createElement('span');
-        stockState.className = window.IMS.isLowStock(item)
-          ? 'rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800'
-          : 'rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800';
-        stockState.textContent = window.IMS.isLowStock(item) ? 'Low stock' : 'Available';
+        stockState.className = `inline-flex min-w-28 items-center justify-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+          lowStock
+            ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+        }`;
+        stockState.setAttribute('aria-label', `${item.name}: ${lowStock ? 'low stock' : 'in stock'}`);
+        stockState.title = lowStock
+          ? 'Stock is at or below 25% of its starting quantity.'
+          : 'Stock is above the low-stock threshold.';
+        const stockDot = document.createElement('span');
+        stockDot.className = `h-2 w-2 shrink-0 rounded-full ${lowStock ? 'bg-amber-500' : 'bg-emerald-500'}`;
+        stockDot.setAttribute('aria-hidden', 'true');
+        const stockLabel = document.createElement('span');
+        stockLabel.textContent = lowStock ? 'Low stock' : 'In stock';
+        stockState.append(stockDot, stockLabel);
         const statusCell = document.createElement('td');
-        statusCell.className = 'py-3 pr-4';
+        statusCell.className = 'px-4 py-3 text-center align-middle';
         statusCell.append(stockState);
 
         const requestButton = document.createElement('button');
@@ -396,8 +479,49 @@ window.IMS.pageFeatures.push(() => {
         availableItemList.append(row);
       });
     }
+    renderPagination(
+      availableItemPagination,
+      availableItemsPage,
+      filteredAvailableItems.length,
+      tablePageSize,
+      'items',
+      page => {
+        availableItemsPage = page;
+        renderAvailableItemsPage();
+      }
+    );
+  }
 
-    renderRequestItemOptions(items);
+  function renderRequestHistory(requests) {
+    if (!requestList) return;
+    requestList.replaceChildren();
+    const totalPages = Math.max(1, Math.ceil(requests.length / tablePageSize));
+    requestHistoryPage = Math.min(requestHistoryPage, totalPages);
+    if (!requests.length) {
+      const row = document.createElement('tr');
+      const message = document.createElement('td');
+      message.colSpan = 5;
+      message.className = 'py-8 text-center text-sm text-cbsua-muted';
+      message.textContent = 'You have not submitted any requests for this office yet.';
+      row.append(message);
+      requestList.append(row);
+    } else {
+      const start = (requestHistoryPage - 1) * tablePageSize;
+      requests.slice(start, start + tablePageSize).forEach(request => {
+        requestList.append(makeRequestRow(request));
+      });
+    }
+    renderPagination(
+      requestHistoryPagination,
+      requestHistoryPage,
+      requests.length,
+      tablePageSize,
+      'requests',
+      page => {
+        requestHistoryPage = page;
+        renderRequestHistory(requests);
+      }
+    );
   }
 
   function renderOfficeItemAllocations(user) {
@@ -488,28 +612,25 @@ window.IMS.pageFeatures.push(() => {
     }).sort((left, right) => new Date(right.createdAt || right.date) - new Date(left.createdAt || left.date));
     currentRequests = requests;
     renderNotifications(requests);
-    const statusCount = status => requests.filter(request =>
-      (request.status || 'Pending').toLowerCase() === status.toLowerCase()).length;
+    const requestCounts = requests.reduce((counts, request) => {
+      const status = (request.status || 'Pending').toLowerCase();
+      if (status === 'pending') counts.pending += 1;
+      if (status === 'approved') counts.approved += 1;
+      if (status === 'issued') counts.issued += 1;
+      return counts;
+    }, { pending: 0, approved: 0, issued: 0 });
 
     document.getElementById('myRequestCount').textContent = String(requests.length);
-    document.getElementById('pendingRequestCount').textContent = String(statusCount('Pending'));
-    document.getElementById('approvedRequestCount').textContent = String(statusCount('Approved'));
-    document.getElementById('issuedRequestCount').textContent = String(statusCount('Issued'));
+    document.getElementById('pendingRequestCount').textContent = String(requestCounts.pending);
+    document.getElementById('approvedRequestCount').textContent = String(requestCounts.approved);
+    document.getElementById('issuedRequestCount').textContent = String(requestCounts.issued);
 
-    if (requestList) {
-      requestList.replaceChildren();
-      if (!requests.length) {
-        const row = document.createElement('tr');
-        const message = document.createElement('td');
-        message.colSpan = 5;
-        message.className = 'py-8 text-center text-sm text-cbsua-muted';
-        message.textContent = 'You have not submitted any requests for this office yet.';
-        row.append(message);
-        requestList.append(row);
-      } else {
-        requests.forEach(request => requestList.append(makeRequestRow(request)));
-      }
+    const requestedRequestId = new URLSearchParams(location.search).get('requestId');
+    const requestedRequestIndex = requests.findIndex(request => request.id === requestedRequestId);
+    if (requestedRequestIndex >= 0) {
+      requestHistoryPage = Math.floor(requestedRequestIndex / tablePageSize) + 1;
     }
+    renderRequestHistory(requests);
 
     const items = window.IMS.getLocalRecords('items');
     renderAvailableItems(items);
@@ -530,10 +651,12 @@ window.IMS.pageFeatures.push(() => {
     updateQuantityLimit(window.IMS.getLocalRecords('items').filter(item => Number(item.quantity) > 0));
   });
   availableItemSearch?.addEventListener('input', () => {
-    renderAvailableItems(window.IMS.getLocalRecords('items'));
+    availableItemsPage = 1;
+    filterAvailableItems(window.IMS.getLocalRecords('items'));
   });
   availableItemCategory?.addEventListener('change', () => {
-    renderAvailableItems(window.IMS.getLocalRecords('items'));
+    availableItemsPage = 1;
+    filterAvailableItems(window.IMS.getLocalRecords('items'));
   });
   requestList?.addEventListener('click', async event => {
     const editButton = event.target.closest('[data-edit-request]');

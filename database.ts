@@ -54,7 +54,42 @@ async function initializeSchema(pool) {
   for (const statement of schema.split(/;\s*(?:\r?\n|$)/).map(value => value.trim()).filter(Boolean)) {
     await pool.query(statement);
   }
+  await ensureOfficeQuotaQuarterLimits(pool);
   await synchronizeOfficeDirectory(pool);
+}
+
+async function ensureOfficeQuotaQuarterLimits(pool) {
+  const quarterColumns = [1, 2, 3, 4].map(quarter => `q${quarter}_limit`);
+  const nullableColumns: string[] = [];
+  for (const column of quarterColumns) {
+    const [columns] = await pool.query(
+      'SHOW COLUMNS FROM office_item_request_quotas LIKE ?',
+      [column]
+    );
+    if (!columns.length) {
+      await pool.query(
+        `ALTER TABLE office_item_request_quotas ADD COLUMN ${column} INT UNSIGNED NULL DEFAULT NULL`
+      );
+      nullableColumns.push(column);
+    } else if (columns[0].Null === 'YES') {
+      nullableColumns.push(column);
+    }
+  }
+
+  if (nullableColumns.length) {
+    await pool.query(
+      `UPDATE office_item_request_quotas
+          SET q1_limit = COALESCE(q1_limit, FLOOR(annual_limit / 4) + (1 <= MOD(annual_limit, 4))),
+              q2_limit = COALESCE(q2_limit, FLOOR(annual_limit / 4) + (2 <= MOD(annual_limit, 4))),
+              q3_limit = COALESCE(q3_limit, FLOOR(annual_limit / 4) + (3 <= MOD(annual_limit, 4))),
+              q4_limit = COALESCE(q4_limit, FLOOR(annual_limit / 4) + (4 <= MOD(annual_limit, 4)))`
+    );
+    for (const column of nullableColumns) {
+      await pool.query(
+        `ALTER TABLE office_item_request_quotas MODIFY COLUMN ${column} INT UNSIGNED NOT NULL`
+      );
+    }
+  }
 }
 
 async function synchronizeOfficeDirectory(pool) {

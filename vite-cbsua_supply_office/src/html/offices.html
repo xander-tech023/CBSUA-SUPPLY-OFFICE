@@ -122,7 +122,7 @@
   </div>
 
   <div id="officeQuotaModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="officeQuotaTitle">
-    <div class="w-full max-w-xl rounded-xl bg-white p-6 shadow-xl">
+    <div class="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
       <div class="mb-5 flex items-start justify-between gap-4">
         <div>
           <h3 id="officeQuotaTitle" class="text-xl font-bold">Manage office item allocation</h3>
@@ -133,8 +133,32 @@
       <form id="officeQuotaForm" class="space-y-4">
         <input id="officeQuotaOfficeId" type="hidden" />
         <div>
-          <label for="officeQuotaItem" class="mb-2 block font-medium">Inventory item</label>
-          <select id="officeQuotaItem" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required></select>
+          <label class="mb-2 block font-medium" for="officeQuotaItemButton">Inventory item</label>
+          <input id="officeQuotaItem" type="hidden" />
+          <div id="officeQuotaItemPicker" class="relative">
+            <button id="officeQuotaItemButton" type="button" class="flex w-full items-center justify-between rounded-lg border border-cbsua-border px-4 py-2.5 text-left" aria-haspopup="dialog" aria-expanded="false">
+              <span id="officeQuotaItemLabel">Choose an inventory item</span>
+              <span aria-hidden="true">⌄</span>
+            </button>
+            <div id="officeQuotaItemPanel" class="absolute z-20 mt-1 hidden max-h-80 w-full overflow-hidden rounded-lg border border-cbsua-border bg-white shadow-lg" role="dialog" aria-label="Choose inventory item">
+              <div class="border-b border-cbsua-border p-2">
+                <input id="officeQuotaItemSearch" type="search" class="w-full rounded border border-cbsua-border px-3 py-2" placeholder="Search category or item..." aria-label="Search inventory items" />
+              </div>
+              <div class="max-h-64 overflow-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="sticky top-0 bg-gray-50 text-xs uppercase text-cbsua-muted">
+                    <tr>
+                      <th scope="col" class="px-3 py-2">Category</th>
+                      <th scope="col" class="px-3 py-2">Inventory item</th>
+                      <th scope="col" class="px-3 py-2">Unit</th>
+                    </tr>
+                  </thead>
+                  <tbody id="officeQuotaItemRows" class="divide-y divide-cbsua-border"></tbody>
+                </table>
+                <p id="officeQuotaItemEmpty" class="hidden p-3 text-sm text-cbsua-muted">No matching items.</p>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -145,9 +169,27 @@
           <div>
             <label for="officeQuotaAnnualLimit" class="mb-2 block font-medium">This office's annual allocation</label>
             <input id="officeQuotaAnnualLimit" type="number" min="0" step="1" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" required />
-            <p class="mt-1 text-xs text-cbsua-muted">Split as evenly as possible across four quarters.</p>
+            <p class="mt-1 text-xs text-cbsua-muted">Quarter limits default to an even split and can be adjusted to match demand.</p>
           </div>
         </div>
+        <fieldset class="space-y-2">
+          <legend class="mb-2 font-medium">Quarterly request limits</legend>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label class="text-sm">Q1
+              <input id="officeQuotaQ1" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-cbsua-border px-3 py-2" required />
+            </label>
+            <label class="text-sm">Q2
+              <input id="officeQuotaQ2" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-cbsua-border px-3 py-2" required />
+            </label>
+            <label class="text-sm">Q3
+              <input id="officeQuotaQ3" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-cbsua-border px-3 py-2" required />
+            </label>
+            <label class="text-sm">Q4
+              <input id="officeQuotaQ4" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-cbsua-border px-3 py-2" required />
+            </label>
+          </div>
+          <p class="text-xs text-cbsua-muted">The four quarterly limits must add up to the annual allocation.</p>
+        </fieldset>
         <p id="officeQuotaSummary" class="rounded-lg bg-gray-50 p-3 text-sm text-cbsua-muted" aria-live="polite"></p>
         <div class="flex justify-end gap-3">
           <button type="button" data-close-office-quota class="rounded-lg border border-cbsua-border px-4 py-2 font-medium hover:bg-gray-50">Cancel</button>
@@ -219,14 +261,24 @@
     const quotaForm = document.getElementById("officeQuotaForm");
     const quotaSummary = document.getElementById("officeQuotaSummary");
     const quotaItemSelect = document.getElementById("officeQuotaItem");
+    const quotaItemPicker = document.getElementById("officeQuotaItemPicker");
+    const quotaItemButton = document.getElementById("officeQuotaItemButton");
+    const quotaItemLabel = document.getElementById("officeQuotaItemLabel");
+    const quotaItemPanel = document.getElementById("officeQuotaItemPanel");
+    const quotaItemSearch = document.getElementById("officeQuotaItemSearch");
+    const quotaItemRows = document.getElementById("officeQuotaItemRows");
+    const quotaItemEmpty = document.getElementById("officeQuotaItemEmpty");
     const quotaBudgetInput = document.getElementById("officeQuotaCampusBudget");
     const quotaOfficeLimitInput = document.getElementById("officeQuotaAnnualLimit");
+    const quarterLimitInputs = [1, 2, 3, 4].map(quarter =>
+      document.getElementById(`officeQuotaQ${quarter}`));
     const officeAliases = {
       "Registrar's Office": ["Registrar"],
       "Clinic / Infirmary": ["Campus Health Services", "Clinic"]
     };
     let recordsPromise;
     let activityOpener;
+    let quotaItems = [];
 
     function createActivityElement(tag, className = "", text = "") {
       const element = document.createElement(tag);
@@ -423,25 +475,81 @@
           .reduce((total, quota) => total + Number(quota.annualLimit), 0);
       const allocatedElsewhere = Math.max(0, totalAllocated - Number(currentQuota?.annualLimit || 0));
       const remainingCampusBudget = Math.max(0, campusBudget - allocatedElsewhere - officeLimit);
-      const quarterLimits = [1, 2, 3, 4].map(quarter =>
-        Math.floor(officeLimit / 4) + (quarter <= officeLimit % 4 ? 1 : 0));
+      const quarterLimits = quarterLimitInputs.map(input => Number(input.value || 0));
       quotaSummary.textContent = `Already allocated to other offices: ${allocatedElsewhere} ${item.unit}. `
         + `After saving, ${allocatedElsewhere + officeLimit} of ${campusBudget || 0} ${item.unit} will be assigned; `
         + `${remainingCampusBudget} ${item.unit} will remain. Quarterly limits: `
-        + quarterLimits.map((limit, index) => `Q${index + 1} ${limit}`).join(" · ") + ".";
+        + quarterLimits.map((limit, index) => `Q${index + 1} ${limit}`).join(" · ")
+        + `. Total: ${quarterLimits.reduce((total, limit) => total + limit, 0)} of ${officeLimit}.`;
+    }
+
+    function setQuarterLimitDefaults(limits) {
+      quarterLimitInputs.forEach((input, index) => {
+        input.value = limits[index];
+      });
+    }
+
+    function renderQuotaItemTable() {
+      const searchTerm = quotaItemSearch.value.trim().toLowerCase();
+      const matchingItems = quotaItems.filter(item =>
+        `${item.category || "Uncategorized"} ${item.name} ${item.id} ${item.unit}`
+          .toLowerCase().includes(searchTerm));
+      quotaItemRows.replaceChildren(...matchingItems.map(item => {
+        const row = document.createElement("tr");
+        const categoryCell = document.createElement("td");
+        const itemCell = document.createElement("td");
+        const unitCell = document.createElement("td");
+        const selectButton = document.createElement("button");
+        row.className = "hover:bg-gray-50";
+        categoryCell.className = "px-3 py-2 text-cbsua-muted";
+        itemCell.className = "px-3 py-2";
+        unitCell.className = "px-3 py-2 text-cbsua-muted";
+        selectButton.type = "button";
+        selectButton.className = "text-left font-medium hover:text-cbsua-primary";
+        selectButton.textContent = `${item.name} (${item.id})`;
+        selectButton.addEventListener("click", () => {
+          quotaItemSelect.value = item.id;
+          quotaItemLabel.textContent = `${item.name} (${item.id}) · ${item.unit}`;
+          closeQuotaItemPicker();
+          updateOfficeQuotaItem();
+        });
+        categoryCell.textContent = item.category || "Uncategorized";
+        unitCell.textContent = item.unit;
+        itemCell.append(selectButton);
+        row.append(categoryCell, itemCell, unitCell);
+        return row;
+      }));
+      quotaItemEmpty.classList.toggle("hidden", matchingItems.length > 0);
+    }
+
+    function closeQuotaItemPicker() {
+      quotaItemPanel.classList.add("hidden");
+      quotaItemButton.setAttribute("aria-expanded", "false");
+    }
+
+    function evenQuarterLimits(annualLimit) {
+      return [1, 2, 3, 4].map(quarter =>
+        Math.floor(annualLimit / 4) + (quarter <= annualLimit % 4 ? 1 : 0));
     }
 
     function openOfficeQuota(officeName, officeId) {
       if (!["admin", "staff"].includes(window.IMS?.currentUser?.role || "")) return;
-      const items = window.IMS.getLocalRecords("items");
+      quotaItems = [...window.IMS.getLocalRecords("items")].sort((first, second) =>
+        (first.category || "Uncategorized").localeCompare(second.category || "Uncategorized")
+        || first.name.localeCompare(second.name));
       const selectedItemId = quotaItemSelect.value;
-      quotaItemSelect.replaceChildren(...items.map(item => {
-        const option = document.createElement("option");
-        option.value = item.id;
-        option.textContent = `${item.name} (${item.id}) · ${item.unit}`;
-        return option;
-      }));
-      if (items.some(item => item.id === selectedItemId)) quotaItemSelect.value = selectedItemId;
+      if (quotaItems.some(item => item.id === selectedItemId)) {
+        const item = quotaItems.find(entry => entry.id === selectedItemId);
+        quotaItemLabel.textContent = `${item.name} (${item.id}) · ${item.unit}`;
+      } else {
+        quotaItemSelect.value = quotaItems[0]?.id || "";
+        const item = quotaItems[0];
+        quotaItemLabel.textContent = item
+          ? `${item.name} (${item.id}) · ${item.unit}`
+          : "Choose an inventory item";
+      }
+      quotaItemSearch.value = "";
+      renderQuotaItemTable();
       document.getElementById("officeQuotaOfficeId").value = officeId;
       document.getElementById("officeQuotaOffice").textContent = officeName;
       const budget = window.IMS.getLocalRecords("itemAnnualBudgets")
@@ -450,10 +558,11 @@
         .find(entry => entry.officeId === officeId && entry.itemId === quotaItemSelect.value);
       quotaBudgetInput.value = budget?.annualBudget ?? quota?.campusAnnualBudget ?? "";
       quotaOfficeLimitInput.value = quota?.annualLimit ?? "";
+      setQuarterLimitDefaults(quota?.quarterLimits || evenQuarterLimits(Number(quotaOfficeLimitInput.value || 0)));
       quotaModal.classList.remove("hidden");
       quotaModal.classList.add("flex");
       updateQuotaFormSummary();
-      quotaItemSelect.focus();
+      quotaItemButton.focus();
     }
 
     function closeOfficeQuota() {
@@ -472,6 +581,7 @@
           && Number(entry.year) === year);
       quotaBudgetInput.value = budget?.annualBudget ?? quota?.campusAnnualBudget ?? "";
       quotaOfficeLimitInput.value = quota?.annualLimit ?? "";
+      setQuarterLimitDefaults(quota?.quarterLimits || evenQuarterLimits(Number(quotaOfficeLimitInput.value || 0)));
       updateQuotaFormSummary();
     }
 
@@ -496,9 +606,31 @@
       if (detailsButton) showOfficeActivity(detailsButton.dataset.office, detailsButton);
     });
 
-    quotaItemSelect.addEventListener("change", updateOfficeQuotaItem);
+    quotaItemButton.addEventListener("click", () => {
+      const isOpen = !quotaItemPanel.classList.contains("hidden");
+      quotaItemPanel.classList.toggle("hidden", isOpen);
+      quotaItemButton.setAttribute("aria-expanded", String(!isOpen));
+      if (!isOpen) {
+        quotaItemSearch.focus();
+        renderQuotaItemTable();
+      }
+    });
+    quotaItemSearch.addEventListener("input", renderQuotaItemTable);
+    quotaItemSearch.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        closeQuotaItemPicker();
+        quotaItemButton.focus();
+      }
+    });
+    document.addEventListener("click", event => {
+      if (!quotaItemPicker.contains(event.target)) closeQuotaItemPicker();
+    });
     quotaBudgetInput.addEventListener("input", updateQuotaFormSummary);
-    quotaOfficeLimitInput.addEventListener("input", updateQuotaFormSummary);
+    quotaOfficeLimitInput.addEventListener("input", () => {
+      setQuarterLimitDefaults(evenQuarterLimits(Number(quotaOfficeLimitInput.value || 0)));
+      updateQuotaFormSummary();
+    });
+    quarterLimitInputs.forEach(input => input.addEventListener("input", updateQuotaFormSummary));
     quotaModal.querySelectorAll("[data-close-office-quota]").forEach(button => {
       button.addEventListener("click", closeOfficeQuota);
     });
@@ -507,12 +639,18 @@
       if (!["admin", "staff"].includes(window.IMS?.currentUser?.role || "")) return;
       if (!quotaForm.reportValidity()) return;
       const itemId = quotaItemSelect.value;
+      if (!itemId) return window.IMS.showToast("Choose an inventory item.");
       const officeId = document.getElementById("officeQuotaOfficeId").value;
       const annualBudget = Number(quotaBudgetInput.value);
       const officeAnnualLimit = Number(quotaOfficeLimitInput.value);
+      const quarterLimits = quarterLimitInputs.map(input => Number(input.value));
       if (!Number.isSafeInteger(annualBudget) || annualBudget < 0
-        || !Number.isSafeInteger(officeAnnualLimit) || officeAnnualLimit < 0) {
+        || !Number.isSafeInteger(officeAnnualLimit) || officeAnnualLimit < 0
+        || quarterLimits.some(limit => !Number.isSafeInteger(limit) || limit < 0)) {
         return window.IMS.showToast("Enter whole-number annual budgets and allocations.");
+      }
+      if (quarterLimits.reduce((total, limit) => total + limit, 0) !== officeAnnualLimit) {
+        return window.IMS.showToast("The quarterly limits must add up to the office's annual allocation.");
       }
       const budget = (window.IMS.getLocalRecords("itemAnnualBudgets") || [])
         .find(entry => entry.itemId === itemId && Number(entry.year) === new Date().getFullYear());
@@ -534,7 +672,8 @@
         itemId,
         year: new Date().getFullYear(),
         annualBudget,
-        officeAnnualLimit
+        officeAnnualLimit,
+        quarterLimits
       });
       submitButton.disabled = false;
       if (!saved) return;

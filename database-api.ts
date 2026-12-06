@@ -311,7 +311,8 @@ async function getItemByCode(connection, code, lock = false) {
 
 async function enforceOfficeItemQuota(connection, officeId, item, quantity, year, quarter, excludedRequestId = null) {
   const [quotaRows] = await connection.execute(
-    `SELECT annual_limit FROM office_item_request_quotas
+    `SELECT annual_limit, q1_limit, q2_limit, q3_limit, q4_limit
+       FROM office_item_request_quotas
       WHERE office_id = ? AND item_id = ? AND allocation_year = ? FOR UPDATE`,
     [officeId, item.id, year]
   );
@@ -320,7 +321,7 @@ async function enforceOfficeItemQuota(connection, officeId, item, quantity, year
   }
 
   const annualLimit = Number(quotaRows[0].annual_limit);
-  const quarterLimit = quarterlyAllocation(annualLimit, quarter);
+  const quarterLimit = Number(quotaRows[0][`q${quarter}_limit`]);
   const exclusion = excludedRequestId === null ? '' : ' AND id <> ?';
   const usageParameters = [quarter, officeId, item.id, year];
   if (excludedRequestId !== null) usageParameters.push(excludedRequestId);
@@ -357,6 +358,12 @@ async function setOfficeItemQuota(connection, record, user) {
   }
   const annualBudget = allocationInteger(record.annualBudget, 'Campus annual budget');
   const officeAnnualLimit = allocationInteger(record.officeAnnualLimit, 'Office annual allocation');
+  const quarterLimits = Array.isArray(record.quarterLimits) && record.quarterLimits.length === 4
+    ? record.quarterLimits.map((limit, index) => allocationInteger(limit, `Q${index + 1} allocation`))
+    : [1, 2, 3, 4].map(quarter => quarterlyAllocation(officeAnnualLimit, quarter));
+  if (quarterLimits.reduce((total, limit) => total + limit, 0) !== officeAnnualLimit) {
+    throw new ApiError(400, 'Quarterly allocations must add up to the office annual allocation.');
+  }
   if (officeAnnualLimit > annualBudget) {
     throw new ApiError(400, 'An office allocation cannot exceed the campus annual budget.');
   }
@@ -399,10 +406,13 @@ async function setOfficeItemQuota(connection, record, user) {
   );
   await connection.execute(
     `INSERT INTO office_item_request_quotas
-      (office_id, item_id, allocation_year, annual_limit, updated_by)
-     VALUES (?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE annual_limit = VALUES(annual_limit), updated_by = VALUES(updated_by)`,
-    [office.id, item.id, year, officeAnnualLimit, user.id]
+      (office_id, item_id, allocation_year, annual_limit, q1_limit, q2_limit, q3_limit, q4_limit, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE annual_limit = VALUES(annual_limit),
+       q1_limit = VALUES(q1_limit), q2_limit = VALUES(q2_limit),
+       q3_limit = VALUES(q3_limit), q4_limit = VALUES(q4_limit),
+       updated_by = VALUES(updated_by)`,
+    [office.id, item.id, year, officeAnnualLimit, ...quarterLimits, user.id]
   );
   const [usageRows] = await connection.execute(
     `SELECT COALESCE(SUM(quantity), 0) AS annual_used,
@@ -418,7 +428,7 @@ async function setOfficeItemQuota(connection, record, user) {
   const usage = usageRows[0];
   if (Number(usage.annual_used) > officeAnnualLimit
     || [1, 2, 3, 4].some(quarter =>
-      Number(usage[`q${quarter}_used`]) > quarterlyAllocation(officeAnnualLimit, quarter))) {
+      Number(usage[`q${quarter}_used`]) > quarterLimits[quarter - 1])) {
     throw new ApiError(409, 'The new allocation cannot be lower than requests already recorded for this office and item.');
   }
   return `${office.office_code}:${item.item_code}:${year}`;
@@ -980,6 +990,7 @@ async function readRecords(pool, user) {
     ),
     pool.execute(
       `SELECT q.office_id, q.item_id, q.allocation_year, q.annual_limit,
+              q.q1_limit, q.q2_limit, q.q3_limit, q.q4_limit,
               o.office_code, o.name AS office, i.item_code, i.name AS item_name, i.unit,
               b.annual_limit AS campus_annual_budget,
               COALESCE(SUM(r.quantity), 0) AS annual_used,
@@ -1000,6 +1011,7 @@ async function readRecords(pool, user) {
         WHERE ((? <> 'end-user' AND q.allocation_year = YEAR(CURRENT_DATE()))
           OR (? = 'end-user' AND o.name = ?))
         GROUP BY q.office_id, q.item_id, q.allocation_year, q.annual_limit,
+                 q.q1_limit, q.q2_limit, q.q3_limit, q.q4_limit,
                  o.office_code, o.name, i.item_code, i.name, i.unit, b.annual_limit
         ORDER BY o.name, i.name`,
       [user.role, user.role, user.office || '']
@@ -1136,10 +1148,11 @@ async function readRecords(pool, user) {
       year: Number(quota.allocation_year),
       annualLimit,
       annualUsed: Number(quota.annual_used),
-      quarterLimits: [1, 2, 3, 4].map(quarter => quarterlyAllocation(annualLimit, quarter)),
+      quarterLimits: [quota.q1_limit, quota.q2_limit, quota.q3_limit, quota.q4_limit]
+        .map(value => Number(value)),
       quarterUsage,
       currentQuarter,
-      currentQuarterLimit: quarterlyAllocation(annualLimit, currentQuarter),
+      currentQuarterLimit: Number(quota[`q${currentQuarter}_limit`]),
       currentQuarterUsed: quarterUsage[currentQuarter - 1],
       campusAnnualBudget: Number(quota.campus_annual_budget)
     };
