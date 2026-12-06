@@ -857,14 +857,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       const label = target.textContent.trim();
       if (target.matches('[data-sign-out]')) {
         event.preventDefault();
-        try {
-          await window.IMS.accounts.logout();
-          window.location.href = 'index.html';
-        } catch (error) {
-          console.error('Sign out failed.', error);
-          showToast('Could not sign out. Please try again.');
-        }
-        return;
+        return showConfirmation(
+          'Confirm sign out',
+          'Are you sure you want to sign out of the Supply Office workspace?',
+          'Sign out',
+          async () => {
+            try {
+              await window.IMS.accounts.logout();
+              window.location.href = 'index.html';
+            } catch (error) {
+              console.error('Sign out failed.', error);
+              showToast('Could not sign out. Please try again.');
+            }
+          },
+          true
+        );
       }
       if (target.matches('[data-request-action]')) {
         if (!['admin', 'staff'].includes(currentUser.role)) return showToast('Only Supply Office staff can review requests.');
