@@ -159,7 +159,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     'inventory.html': 'addItemModal',
     'stock_request.html': 'requestModal',
     'end_user_dashboard.html': 'requestModal',
-    'suppliers.html': 'supplierModal'
+    'suppliers.html': 'supplierModal',
+    'receive_stock.html': 'supplierModal'
   }[currentPage];
   const pageModal = modalId ? document.getElementById(modalId) : null;
   const requestClassifications = {
@@ -1273,6 +1274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (count && list) count.textContent = `${list.children.length} supplier records`;
           window.IMS.refreshPage();
         }
+        window.dispatchEvent(new CustomEvent('ims:supplier-saved', { detail: savedSupplier }));
         resetModalForm(form);
         if (form.id === 'supplierForm') fields[0].value = nextRecordId('suppliers', 'SUP-', 0);
         closeModal();

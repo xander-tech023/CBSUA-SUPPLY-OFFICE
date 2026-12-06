@@ -136,6 +136,11 @@ window.IMS.pageFeatures.push(() => {
   itemSelect.addEventListener('change', updateNewItemFields);
   quantityInput.addEventListener('input', updatePreview);
   [newItemName, newItemUnit].forEach(input => input.addEventListener('input', updatePreview));
+  window.addEventListener('ims:supplier-saved', event => {
+    if (!(event instanceof CustomEvent) || !event.detail?.id) return;
+    supplierSelect.value = event.detail.id;
+    updatePreview();
+  });
   window.addEventListener('ims:records-updated', refreshOptions);
   refreshOptions();
   updateNewItemFields();

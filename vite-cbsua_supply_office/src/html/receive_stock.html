@@ -63,15 +63,20 @@
 
     <!-- Main Content -->
     <main class="flex-1 min-w-0 ml-0 lg:ml-64 p-6 pt-16 lg:pt-6">
-      <div class="flex justify-between items-center mb-8">
+      <div class="flex flex-col gap-3 mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h4 class="text-cbsua-muted text-sm">Supply Office / Receive Stock</h4>
           <h2 class="text-2xl font-bold mt-1">Receive a stock delivery</h2>
           <p class="text-cbsua-muted text-sm">Record incoming supplies with a supplier, delivery reference, and handling employee.</p>
         </div>
-        <a href="#" class="px-4 py-2 border border-cbsua-border rounded-lg text-sm font-medium hover:bg-gray-50">
-          ← View receiving history
-        </a>
+        <div class="flex flex-nowrap items-center gap-2">
+          <button type="button" data-open-modal class="inline-flex shrink-0 items-center whitespace-nowrap rounded-lg bg-cbsua-primary px-2 py-2 text-xs font-medium text-white hover:bg-green-700 sm:px-4 sm:text-sm">
+            + Add supplier
+          </button>
+          <a href="#" class="shrink-0 whitespace-nowrap border border-cbsua-border rounded-lg px-2 py-2 text-xs font-medium hover:bg-gray-50 sm:px-4 sm:text-sm">
+            ← View receiving history
+          </a>
+        </div>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -244,6 +249,59 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <div id="supplierModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 m-4">
+      <div class="flex justify-between items-center mb-6">
+        <h3 class="text-xl font-bold">Register new supplier</h3>
+        <button type="button" data-close-modal class="text-cbsua-muted hover:text-black" aria-label="Close dialog">✕</button>
+      </div>
+      <form id="supplierForm" class="space-y-4" novalidate>
+        <p id="supplierFormError" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert" aria-live="polite"></p>
+        <div>
+          <label for="supplierId" class="block font-medium mb-2">Supplier ID</label>
+          <input id="supplierId" type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg bg-gray-100" placeholder="Generated automatically" readonly />
+        </div>
+        <div>
+          <label for="supplierName" class="block font-medium mb-2">Company / Business Name *</label>
+          <input id="supplierName" type="text" name="supplierName" autocomplete="organization" aria-describedby="supplierNameError" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="e.g. Sipocot Trading Center" required />
+          <p id="supplierNameError" data-field-error="supplierName" class="hidden mt-1 text-xs text-red-600"></p>
+        </div>
+        <div>
+          <label for="supplierCategory" class="block font-medium mb-2">Business / Products</label>
+          <input id="supplierCategory" type="text" name="supplierCategory" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="e.g. Furniture, Electrical supplies" />
+        </div>
+        <div>
+          <label for="contactPerson" class="block font-medium mb-2">Contact Person *</label>
+          <input id="contactPerson" type="text" name="contactPerson" autocomplete="name" aria-describedby="contactPersonError" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="Full name and position" required />
+          <p id="contactPersonError" data-field-error="contactPerson" class="hidden mt-1 text-xs text-red-600"></p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label for="phoneNumber" class="block font-medium mb-2">Phone / Mobile Number *</label>
+            <input id="phoneNumber" type="tel" name="phoneNumber" inputmode="numeric" autocomplete="tel" maxlength="11" aria-describedby="phoneNumberHint phoneNumberError" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="09098016531" required />
+            <p id="phoneNumberHint" class="mt-1 text-xs text-cbsua-muted">Enter 11 digits starting with 09.</p>
+            <p id="phoneNumberError" data-field-error="phoneNumber" class="hidden mt-1 text-xs text-red-600"></p>
+          </div>
+          <div>
+            <label for="emailAddress" class="block font-medium mb-2">Email Address *</label>
+            <input id="emailAddress" type="email" name="emailAddress" autocomplete="email" maxlength="254" aria-describedby="emailAddressHint emailAddressError" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="name@gmail.com" required />
+            <p id="emailAddressHint" class="mt-1 text-xs text-cbsua-muted">Use a valid public or institutional email domain.</p>
+            <p id="emailAddressError" data-field-error="emailAddress" class="hidden mt-1 text-xs text-red-600"></p>
+          </div>
+        </div>
+        <div>
+          <label for="supplierAddress" class="block font-medium mb-2">Full Address *</label>
+          <textarea id="supplierAddress" name="supplierAddress" autocomplete="street-address" aria-describedby="supplierAddressError" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" rows="2" placeholder="Barangay, Municipality, Province" required></textarea>
+          <p id="supplierAddressError" data-field-error="supplierAddress" class="hidden mt-1 text-xs text-red-600"></p>
+        </div>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" data-close-modal class="px-4 py-2 border border-cbsua-border rounded-lg font-medium hover:bg-gray-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 bg-cbsua-primary text-white rounded-lg font-medium hover:bg-green-700">Save supplier</button>
+        </div>
+      </form>
+    </div>
   </div>
 </body>
 </html>
