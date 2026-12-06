@@ -1665,6 +1665,12 @@ html.dark .login-register:hover {
     line-height: 1.25rem;
   }
 
+  body:not(.login-page):not(.scanner-page) :is(label:not(.sr-only), legend) {
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+  }
+
   body:not(.login-page):not(.scanner-page) button:not(:disabled),
   body:not(.login-page):not(.scanner-page) [role="button"] {
     cursor: pointer;
