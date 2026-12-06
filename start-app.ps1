@@ -92,8 +92,17 @@ for ($attempt = 0; $attempt -lt 45; $attempt++) {
   try {
     $health = Invoke-RestMethod -Uri 'http://127.0.0.1:3001/api/health' -TimeoutSec 2
     if ($health.status -eq 'ok' -and $health.database -eq 'connected') {
+      $recordsApiReady = $false
+      try {
+        $null = Invoke-WebRequest -Uri 'http://127.0.0.1:3001/api/records' -UseBasicParsing -TimeoutSec 2
+      } catch {
+        $recordsResponse = $_.Exception.Response
+        $recordsApiReady = $recordsResponse `
+          -and [int]$recordsResponse.StatusCode -eq 401 `
+          -and $recordsResponse.ContentType -like 'application/json*'
+      }
       $applicationPage = Invoke-WebRequest -Uri 'http://127.0.0.1:3001/' -UseBasicParsing -TimeoutSec 2
-      if ($applicationPage.StatusCode -eq 200) {
+      if ($recordsApiReady -and $applicationPage.StatusCode -eq 200) {
         $apiReady = $true
         break
       }
@@ -103,7 +112,7 @@ for ($attempt = 0; $attempt -lt 45; $attempt++) {
   }
 }
 if (-not $apiReady) {
-  throw 'The API did not confirm its database connection and serve the frontend within 45 seconds. Check the API console, MySQL Server, and frontend build.'
+  throw 'The API did not confirm database access, the records endpoint, and the frontend within 45 seconds. Check the API console, MySQL Server, and frontend build.'
 }
 
 $env:DB_PASSWORD = $null

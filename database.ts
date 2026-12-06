@@ -302,12 +302,13 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
   if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 20) {
     throw new Error('DB_CONNECTION_LIMIT must be a whole number between 1 and 20.');
   }
+  const queueLimit = Math.min(connectionLimit * 10, 100);
   const pool = mysql.createPool({
     ...connectionOptions,
     database: databaseName,
     waitForConnections: true,
     connectionLimit,
-    queueLimit: 0,
+    queueLimit,
     dateStrings: true,
     decimalNumbers: true
   });

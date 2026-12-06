@@ -24,7 +24,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     await window.IMS.initializeRecords();
-    await window.IMS.accounts.initialize(currentUser);
+    try {
+      await window.IMS.accounts.initialize(currentUser);
+    } catch (error) {
+      console.error('Password reset notifications could not be loaded.', error);
+      const detail = error instanceof Error ? error.message : 'Please try again later.';
+      showToast(`Password reset notifications are unavailable: ${detail}`);
+    }
     window.dispatchEvent(new CustomEvent('ims:records-updated'));
   } catch (error) {
     console.error('The workspace could not be initialized.', error);
@@ -40,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       : 'An unexpected error occurred while connecting to the database.';
     const instructions = document.createElement('p');
     instructions.className = 'mt-2 text-sm';
-    instructions.textContent = 'Make sure MySQL is running, then run "npm run start:local" from the repository root and open http://127.0.0.1:3001/.';
+    instructions.textContent = 'Restart the app with "npm run start:local" from the repository root. If the error mentions a database connection, make sure MySQL is running and accessible.';
     message.append(heading, details, instructions);
     document.body.replaceChildren(message);
     return;

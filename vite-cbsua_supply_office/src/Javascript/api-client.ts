@@ -13,7 +13,7 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
       });
     } catch (error) {
       if (mayRetry && attempt === 0) {
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, 300 + Math.floor(Math.random() * 250)));
         continue;
       }
       throw new Error(
@@ -23,7 +23,16 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
     }
 
     if (mayRetry && attempt === 0 && [502, 503, 504].includes(response.status)) {
-      await new Promise(resolve => setTimeout(resolve, 300));
+      const retryAfter = response.headers.get('retry-after');
+      const retryAfterSeconds = Number(retryAfter);
+      const retryAfterDate = retryAfter ? Date.parse(retryAfter) - Date.now() : NaN;
+      const requestedDelay = Number.isFinite(retryAfterSeconds)
+        ? retryAfterSeconds * 1000
+        : retryAfterDate;
+      const delay = Number.isFinite(requestedDelay)
+        ? Math.max(300, Math.min(requestedDelay, 5000))
+        : 300;
+      await new Promise(resolve => setTimeout(resolve, delay + Math.floor(Math.random() * 250)));
       continue;
     }
     break;
@@ -36,6 +45,17 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
     payload = JSON.parse(responseBody);
   } catch {
     const contentType = response.headers.get('content-type') || '';
+    if (response.status === 429) {
+      const retryAfter = response.headers.get('retry-after');
+      throw new Error(
+        `Too many requests. Please wait before trying again.${retryAfter ? ` Retry after ${retryAfter} seconds.` : ''}`
+      );
+    }
+    if (response.status === 404) {
+      throw new Error(
+        `The API endpoint "${path}" was not found (HTTP 404). Restart the app with "npm run start:local" from the repository root.`
+      );
+    }
     if (response.status >= 500 && !contentType.includes('application/json')) {
       const requestId = response.headers.get('x-vercel-id');
       const reference = requestId ? ` Reference: ${requestId}.` : '';
@@ -43,7 +63,9 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
         `The server is temporarily unavailable (HTTP ${response.status}). Please wait a moment and try again.${reference}`
       );
     }
-    throw new Error('The server returned an invalid response.');
+    throw new Error(
+      `The API returned an invalid response for "${path}" (HTTP ${response.status}${contentType ? `, ${contentType}` : ''}).`
+    );
   }
   if (!response.ok) throw new Error(payload.error || `The request failed with status ${response.status}.`);
   return payload;

@@ -26,6 +26,12 @@ function route(handler) {
 function createErrorHandler() {
   return (error, request, response, next) => {
     if (response.headersSent) return next(error);
+    if (error instanceof Error && error.message === 'Queue limit reached.') {
+      response.setHeader('Retry-After', '1');
+      return response.status(503).json({
+        error: 'The service is busy handling other requests. Please retry shortly.'
+      });
+    }
     if (getErrorCode(error) === 'ER_DUP_ENTRY') {
       return response.status(409).json({ error: 'A record with that code or name already exists.' });
     }

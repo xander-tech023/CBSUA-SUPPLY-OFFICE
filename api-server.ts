@@ -102,6 +102,18 @@ function createScannerUrl(appUrl, request, asset) {
   return scannerUrl.toString();
 }
 
+function createJsonRateLimiter(limit, errorMessage) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_request, response) => {
+      response.status(429).json({ error: errorMessage });
+    }
+  });
+}
+
 function createApplication(
   pool,
   options: { trustProxy?: boolean | number; serveStatic?: boolean } = {}
@@ -135,18 +147,24 @@ function createApplication(
     }
     return next();
   });
-  app.use('/api/auth', rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 30,
-    standardHeaders: true,
-    legacyHeaders: false
-  }));
-  app.use('/api/password-resets', rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 15,
-    standardHeaders: true,
-    legacyHeaders: false
-  }));
+  app.use('/api/auth', createJsonRateLimiter(
+    30,
+    'Too many authentication attempts. Please wait before trying again.'
+  ));
+  const passwordResetReadLimiter = createJsonRateLimiter(
+    60,
+    'Too many password reset status checks. Please wait before trying again.'
+  );
+  const passwordResetWriteLimiter = createJsonRateLimiter(
+    15,
+    'Too many password reset actions. Please wait before trying again.'
+  );
+  app.use('/api/password-resets', (request, response, next) => {
+    const limiter = ['GET', 'HEAD'].includes(request.method)
+      ? passwordResetReadLimiter
+      : passwordResetWriteLimiter;
+    return limiter(request, response, next);
+  });
 
   app.get('/api/scanner-link', (request, response) => {
     try {
@@ -169,6 +187,11 @@ function createApplication(
   });
 
   registerDatabaseApi(app, pool);
+  app.use('/api', (request, response) => {
+    response.status(404).json({
+      error: `API endpoint not found: ${request.method} ${request.path}.`
+    });
+  });
   if (options.serveStatic !== false) app.use(express.static(distDirectory));
   app.use(createErrorHandler());
   return app;
