@@ -275,6 +275,7 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
     port: Number(process.env.DB_PORT) || 3306,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD || '',
+    connectTimeout: 5000,
     ssl
   };
   if (!connectionOptions.user) {
