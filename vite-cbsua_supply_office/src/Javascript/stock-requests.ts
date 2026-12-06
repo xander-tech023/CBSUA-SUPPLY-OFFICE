@@ -6,7 +6,8 @@ window.IMS.pageFeatures.push(() => {
   const tabs = [...document.querySelectorAll('main button')]
     .filter(button => /^(All requests|Pending|Approved|Issued|Rejected|Cancelled|Canceled)/.test(button.textContent.trim()));
   const query = document.querySelector('main input[type="text"]');
-  const office = document.querySelector('main select');
+  const office = document.querySelector('#requestOfficeFilter');
+  const period = document.querySelector('#requestPeriodFilter');
   const itemSelect = document.querySelector('#requestItem');
   const quantityInput = document.querySelector('#requestQuantity');
   const idField = document.querySelector('#requestId');
@@ -98,6 +99,19 @@ window.IMS.pageFeatures.push(() => {
         }).length;
       button.textContent = `${label} · ${count}`;
     });
+    const now = new Date();
+    const periodStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const periodEnd = new Date(periodStart);
+    if (period?.value === 'today') {
+      periodEnd.setDate(periodEnd.getDate() + 1);
+    } else if (period?.value === 'week') {
+      periodStart.setDate(periodStart.getDate() - ((periodStart.getDay() + 6) % 7));
+      periodEnd.setTime(periodStart.getTime());
+      periodEnd.setDate(periodEnd.getDate() + 7);
+    } else {
+      periodStart.setDate(1);
+      periodEnd.setFullYear(periodStart.getFullYear(), periodStart.getMonth() + 1, 1);
+    }
     [...table.rows].forEach(row => {
       const status = row.cells[4]?.innerText.toLowerCase() || '';
       const statusMatch = !statusFilter
@@ -105,7 +119,15 @@ window.IMS.pageFeatures.push(() => {
         || (statusFilter === 'cancelled' && status === 'canceled');
       const queryMatch = !query?.value || row.innerText.toLowerCase().includes(query.value.toLowerCase());
       const officeMatch = !office || office.selectedIndex === 0 || row.cells[1]?.innerText.includes(office.value);
-      row.hidden = !(statusMatch && queryMatch && officeMatch);
+      const dateText = row.cells[0]?.querySelector('p.text-cbsua-muted')?.textContent.trim() || '';
+      const isoDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText);
+      const requestDate = isoDate
+        ? new Date(Number(isoDate[1]), Number(isoDate[2]) - 1, Number(isoDate[3]))
+        : new Date(dateText);
+      const periodMatch = Number.isFinite(requestDate.getTime())
+        && requestDate >= periodStart
+        && requestDate < periodEnd;
+      row.hidden = !(statusMatch && queryMatch && officeMatch && periodMatch);
     });
   }
 
@@ -149,6 +171,7 @@ window.IMS.pageFeatures.push(() => {
   }));
   query?.addEventListener('input', update);
   office?.addEventListener('change', update);
+  period?.addEventListener('change', update);
   window.addEventListener('ims:records-updated', () => {
     refreshRequestForm();
     update();
