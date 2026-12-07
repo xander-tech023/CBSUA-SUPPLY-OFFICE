@@ -473,7 +473,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function buildDialogs() {
     const overlay = createElement('div', 'hidden fixed inset-0 z-[100] place-items-center bg-slate-900/55 p-4');
     overlay.hidden = true;
-    const section = createElement('section', 'max-h-[88vh] w-full max-w-xl overflow-auto rounded-2xl border-t-4 border-cbsua-gold border-x border-b border-gray-200 bg-white p-6 text-gray-900 shadow-2xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100');
+    const section = createElement('section', 'max-h-[88vh] w-full max-w-xl overflow-auto rounded-xl border border-gray-200 bg-white p-6 text-gray-900 shadow-xl dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100');
     setAttributes(section, { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ims-dialog-title' });
     const header = createElement('div', 'flex items-center justify-between gap-4'), headingGroup = createElement('div');
     const title = createElement('h2', 'm-0 text-xl font-bold');
@@ -1086,8 +1086,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fields = [...form.querySelectorAll('input, select, textarea')];
         const minimum = Number(fields[7].value);
         const quantity = Number(fields[8].value);
-        if (!Number.isFinite(minimum) || minimum < 0 || !Number.isFinite(quantity) || quantity < 0) {
-          return showToast('Stock quantities must be numbers greater than or equal to zero.');
+        if (!Number.isSafeInteger(minimum) || minimum < 0 || !Number.isFinite(quantity) || quantity < 0) {
+          return showToast('Minimum quantity must be a whole number greater than or equal to zero.');
         }
         const item = {
           id: fields[0].value.trim().toUpperCase(), name: fields[1].value.trim(),
@@ -1310,6 +1310,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (!newItem.name || !newItem.unit || !newItem.category || !newItem.supplyClassification
             || !Number.isFinite(newItem.minimum) || newItem.minimum < 0) {
             return showToast('Complete the new item name, unit, category, classification, and minimum quantity.');
+          }
+          if (!Number.isSafeInteger(newItem.minimum)) {
+            return showToast('Minimum quantity must be a whole number.');
           }
         }
         const deliveryReference = form.querySelector('#deliveryReference').value.trim();

@@ -65,6 +65,18 @@ body.font-sans {
   display: none !important;
 }
 
+.fixed.inset-0[id$="Modal"] {
+  background-color: rgb(15 23 42 / 48%);
+}
+
+.fixed.inset-0[id$="Modal"] > div:first-child {
+  border: 1px solid var(--cbsua-border);
+  border-radius: 1rem;
+  background: var(--cbsua-surface);
+  color: var(--cbsua-text);
+  box-shadow: 0 20px 45px rgb(15 23 42 / 16%);
+}
+
 .scanner-page {
   min-height: 100vh;
   margin: 0;

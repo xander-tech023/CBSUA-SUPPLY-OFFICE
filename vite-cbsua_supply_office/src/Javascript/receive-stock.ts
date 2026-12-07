@@ -4,6 +4,11 @@ window.IMS.pageFeatures.push(() => {
   if (!form) return;
 
   const supplierSelect = form.querySelector('#receiveSupplier');
+  const addSupplierControl = document.createElement('button');
+  addSupplierControl.type = 'button';
+  addSupplierControl.dataset.openModal = '';
+  addSupplierControl.hidden = true;
+  form.append(addSupplierControl);
   const itemSelect = form.querySelector('#receiveItem');
   const quantityInput = form.querySelector('#receiveQuantity');
   const newItemFields = form.querySelector('[data-new-item-fields]');
@@ -97,7 +102,26 @@ window.IMS.pageFeatures.push(() => {
   }
 
   function refreshOptions() {
-    populateOptions(supplierSelect, getLocalRecords('suppliers'), entry => entry.id, entry => entry.name, 'No suppliers available');
+    const previousSupplier = supplierSelect.value;
+    supplierSelect.replaceChildren();
+    const supplierPlaceholder = document.createElement('option');
+    supplierPlaceholder.value = '';
+    supplierPlaceholder.textContent = 'Choose a supplier';
+    supplierSelect.append(supplierPlaceholder);
+    getLocalRecords('suppliers').forEach(entry => {
+      const option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.name;
+      supplierSelect.append(option);
+    });
+    const addSupplierOption = document.createElement('option');
+    addSupplierOption.value = '__add_supplier__';
+    addSupplierOption.textContent = 'Add Supplier';
+    supplierSelect.append(addSupplierOption);
+    supplierSelect.disabled = false;
+    if ([...supplierSelect.options].some(option => option.value === previousSupplier)) {
+      supplierSelect.value = previousSupplier;
+    }
     const previousItem = itemSelect.value;
     itemSelect.replaceChildren();
     const itemPlaceholder = document.createElement('option');
@@ -134,13 +158,15 @@ window.IMS.pageFeatures.push(() => {
   }
 
   itemSelect.addEventListener('change', updateNewItemFields);
-  quantityInput.addEventListener('input', updatePreview);
-  [newItemName, newItemUnit].forEach(input => input.addEventListener('input', updatePreview));
-  window.addEventListener('ims:supplier-saved', event => {
-    if (!(event instanceof CustomEvent) || !event.detail?.id) return;
-    supplierSelect.value = event.detail.id;
+  supplierSelect.addEventListener('change', () => {
+    if (supplierSelect.value === '__add_supplier__') {
+      supplierSelect.value = '';
+      addSupplierControl.click();
+    }
     updatePreview();
   });
+  quantityInput.addEventListener('input', updatePreview);
+  [newItemName, newItemUnit].forEach(input => input.addEventListener('input', updatePreview));
   window.addEventListener('ims:records-updated', refreshOptions);
   refreshOptions();
   updateNewItemFields();

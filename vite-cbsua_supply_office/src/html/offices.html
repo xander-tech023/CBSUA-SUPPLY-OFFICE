@@ -91,8 +91,7 @@
       <div class="stat-card mb-6">
         <div class="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3">
           <div class="relative">
-            <svg viewBox="0 0 24 24" class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 fill-none stroke-cbsua-muted stroke-[1.8]" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg>
-            <input id="officeSearch" type="search" placeholder="Search offices..." class="w-full pl-10 pr-4 py-2.5 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" />
+            <input id="officeSearch" type="search" placeholder="Search offices..." class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25" />
           </div>
           <select id="officeFilter" class="px-4 py-2.5 border border-cbsua-border rounded-lg">
             <option value="all">All offices</option>
@@ -341,7 +340,7 @@
           .filter(request => request.office === office || officeAliases[office]?.includes(request.office))
           .map(request => ({
             id: request.id,
-            date: request.date || request.createdAt,
+            date: request.createdAt || request.date,
             type: "Requested",
             item: items.find(item => item.id === request.itemId),
             itemFallback: request.item || request.itemId,
@@ -353,7 +352,7 @@
           .filter(issuance => issuance.office === office || officeAliases[office]?.includes(issuance.office))
           .map(issuance => ({
             id: issuance.id,
-            date: issuance.date || issuance.createdAt,
+            date: issuance.createdAt || issuance.date,
             type: "Issued",
             item: items.find(item => item.id === issuance.itemId),
             itemFallback: issuance.itemName || issuance.itemId,
@@ -375,7 +374,7 @@
         const table = createActivityElement("table", "w-full min-w-[700px] text-left");
         const header = document.createElement("thead");
         const headerRow = createActivityElement("tr", "border-b border-cbsua-border text-cbsua-muted");
-        ["Date", "Activity", "Requested stock", "Quantity", "Status", "Employee"].forEach(label => {
+        ["Date / time", "Activity", "Requested stock", "Quantity", "Status", "Employee"].forEach(label => {
           headerRow.append(createActivityElement("th", "px-3 py-2 font-medium", label));
         });
         header.append(headerRow);
@@ -383,7 +382,7 @@
         activity.slice(0, 10).forEach(entry => {
           const row = createActivityElement("tr", "border-b border-cbsua-border/50");
           const date = entry.date && !Number.isNaN(Date.parse(entry.date))
-            ? new Date(entry.date).toLocaleDateString()
+            ? new Date(entry.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
             : "—";
           const stock = entry.item
             ? `${entry.item.id} — ${entry.item.name}`

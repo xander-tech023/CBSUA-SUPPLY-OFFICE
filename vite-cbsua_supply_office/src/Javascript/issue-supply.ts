@@ -15,7 +15,6 @@ window.IMS.pageFeatures.push(() => {
   const requestedInput = form.querySelector('#issueRequested');
   const officeInput = form.querySelector('#issueOffice');
   const recipientInput = form.querySelector('#issueRecipient');
-  const recipientIdInput = form.querySelector('#issueRecipientId');
   const issueButton = form.querySelector('button[type="submit"]');
   const balanceCard = [...document.querySelectorAll('.stat-card')]
     .find(card => card.querySelector('h5')?.textContent.trim() === 'Stock after issuance');
@@ -80,7 +79,6 @@ window.IMS.pageFeatures.push(() => {
       requestedInput.value = '';
       officeInput.value = '';
       recipientInput.value = '';
-      recipientIdInput.value = '';
       quantityInput.value = '';
       quantityInput.removeAttribute('max');
       issueButton.disabled = true;
@@ -104,10 +102,9 @@ window.IMS.pageFeatures.push(() => {
     const maximumIssue = Math.min(remaining, selectedItem.quantity);
     itemInput.value = `${selectedItem.id} — ${selectedItem.name}`;
     itemIdInput.value = selectedItem.id;
-    requestedInput.value = `${remaining} ${selectedItem.unit} remaining`;
+    requestedInput.value = String(remaining);
     officeInput.value = selectedRequest.office;
     recipientInput.value = selectedRequest.recipient;
-    recipientIdInput.value = selectedRequest.employeeId || 'Not recorded for this request';
     if (audit.reference) {
       audit.reference.textContent = window.IMS.nextRecordId(
         'issuances', `ISS-${new Date().getFullYear()}-`, 0

@@ -343,7 +343,13 @@ window.IMS.pageFeatures.push(() => {
         small { color: #4b5563; display: block; margin-top: 2px; }
         .low-stock { background: #fffbeb; }
         .out-of-stock { background: #fef2f2; }
+        .signatories { display: grid; gap: 32px; grid-template-columns: repeat(3, 1fr); margin-top: 48px; }
+        .signatory { min-width: 0; text-align: center; }
+        .signatory-line { border-top: 1px solid #374151; margin-bottom: 6px; }
+        .signatory-name { display: block; font-weight: 700; }
+        .signatory-role { color: #4b5563; display: block; margin-top: 2px; }
         #reportNotice { color: #b91c1c; display: none; font-weight: 700; margin: 12px; text-align: center; }
+        @media (max-width: 700px) { .signatories { gap: 24px; grid-template-columns: 1fr; } }
         @media screen { body { padding: 16px; } }
       </style></head><body>
       <header><img src="${escapeHtml(reportHeaderUrl)}" alt="CBSUA form header">
@@ -363,6 +369,21 @@ window.IMS.pageFeatures.push(() => {
         <th>Item ID</th><th>Item</th><th>Category</th><th>Classification</th>
         <th>On hand</th><th>Alert threshold (25% of starting quantity)</th><th>Supplier</th><th>Expiry</th><th>Status</th>
       </tr></thead><tbody>${rows || '<tr><td colspan="9">No inventory items are recorded.</td></tr>'}</tbody></table>
+      <div class="signatories">
+        <div class="signatory">
+          <div class="signatory-line"></div>
+          <span class="signatory-name">Prepared by</span>
+        </div>
+        <div class="signatory">
+          <div class="signatory-line"></div>
+          <span class="signatory-name">Checked by</span>
+        </div>
+        <div class="signatory">
+          <div class="signatory-line"></div>
+          <span class="signatory-name">DOUGLAS ANGEL A. ARAGON II, PhD</span>
+          <span class="signatory-role">Approved by · Campus Administrator</span>
+        </div>
+      </div>
       <script>
         window.addEventListener('load', () => {
           const header = document.querySelector('header img');
