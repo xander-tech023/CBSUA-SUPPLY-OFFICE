@@ -5,7 +5,7 @@ window.IMS.pageFeatures.push(() => {
 
   const tabs = [...document.querySelectorAll('main button')]
     .filter(button => /^(All requests|Pending|Approved|Issued|Rejected|Cancelled|Canceled)/.test(button.textContent.trim()));
-  const query = document.querySelector('main input[type="text"]');
+  const query = document.querySelector<HTMLInputElement>('#requestSearch');
   const office = document.querySelector('#requestOfficeFilter');
   const period = document.querySelector('#requestPeriodFilter');
   const itemSelect = document.querySelector('#requestItem');
@@ -19,6 +19,32 @@ window.IMS.pageFeatures.push(() => {
     'fixed-asset': { label: 'Fixed Asset', itemClassification: 'fixed asset' }
   };
   let statusFilter = '';
+  const statusTabStyles = {
+    'All requests': {
+      active: 'bg-cbsua-primary text-white',
+      inactive: 'bg-cbsua-light text-cbsua-primary hover:bg-green-100'
+    },
+    Pending: {
+      active: 'bg-amber-600 text-white',
+      inactive: 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+    },
+    Approved: {
+      active: 'bg-green-700 text-white',
+      inactive: 'bg-green-50 text-green-700 hover:bg-green-100'
+    },
+    Issued: {
+      active: 'bg-blue-600 text-white',
+      inactive: 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+    },
+    Rejected: {
+      active: 'bg-red-600 text-white',
+      inactive: 'bg-red-50 text-red-700 hover:bg-red-100'
+    },
+    Cancelled: {
+      active: 'bg-gray-600 text-white',
+      inactive: 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+    }
+  };
 
   function formatOfficeOptions(select) {
     if (!select) return;
@@ -99,6 +125,15 @@ window.IMS.pageFeatures.push(() => {
         }).length;
       button.textContent = `${label} · ${count}`;
     });
+    tabs.forEach(button => {
+      const label = button.textContent.split('·')[0].trim();
+      const active = statusFilter
+        ? label.toLowerCase() === statusFilter
+        : label === 'All requests';
+      const styles = statusTabStyles[label] || statusTabStyles['All requests'];
+      button.className = `rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${active ? styles.active : styles.inactive}`;
+      button.setAttribute('aria-pressed', String(active));
+    });
     const now = new Date();
     const periodStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const periodEnd = new Date(periodStart);
@@ -162,11 +197,6 @@ window.IMS.pageFeatures.push(() => {
   tabs.forEach(button => button.addEventListener('click', () => {
     const label = button.textContent.split('·')[0].trim();
     statusFilter = label === 'All requests' ? '' : label.toLowerCase();
-    tabs.forEach(tab => {
-      const active = tab === button;
-      ['border-b-2', 'border-cbsua-primary', 'text-cbsua-primary'].forEach(name => tab.classList.toggle(name, active));
-      tab.classList.toggle('text-cbsua-muted', !active);
-    });
     update();
   }));
   query?.addEventListener('input', update);

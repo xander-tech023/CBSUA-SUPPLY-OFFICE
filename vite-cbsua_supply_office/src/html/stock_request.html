@@ -74,21 +74,10 @@
         </button>
       </div>
 
-      <!-- Tabs -->
-      <div class="flex gap-3 mb-6 border-b border-cbsua-border pb-1">
-        <button class="px-4 py-2 border-b-2 border-cbsua-primary text-cbsua-primary font-medium text-sm">All requests · 6</button>
-        <button class="px-4 py-2 text-cbsua-muted hover:text-gray-800 text-sm">Pending · 3</button>
-        <button class="px-4 py-2 text-cbsua-muted hover:text-gray-800 text-sm">Approved · 1</button>
-        <button class="px-4 py-2 text-cbsua-muted hover:text-gray-800 text-sm">Issued · 2</button>
-        <button class="px-4 py-2 text-cbsua-muted hover:text-gray-800 text-sm">Rejected · 0</button>
-        <button class="px-4 py-2 text-cbsua-muted hover:text-gray-800 text-sm">Cancelled · 0</button>
-      </div>
-
-      <!-- Filters -->
       <div class="stat-card mb-6">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <input type="text" placeholder="Request ID, office, or employee" class="px-4 py-2.5 border border-cbsua-border rounded-lg" />
-          <select id="requestOfficeFilter" aria-label="Filter requests by office" class="px-4 py-2.5 border border-cbsua-border rounded-lg">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <input id="requestSearch" type="search" placeholder="Request ID, office, or employee" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 md:col-span-2" />
+          <select id="requestOfficeFilter" aria-label="Filter requests by office" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg">
             <option value="">All offices</option>
             <option>Accounting Office</option>
             <option>Admission Office</option>
@@ -133,12 +122,21 @@
             <option>Supply Office</option>
             <option>UMIS</option>
           </select>
-          <select id="requestPeriodFilter" aria-label="Filter requests by date" class="px-4 py-2.5 border border-cbsua-border rounded-lg">
+          <select id="requestPeriodFilter" aria-label="Filter requests by date" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg">
             <option value="today">Today</option>
             <option value="week">This week</option>
             <option value="month" selected>This month</option>
           </select>
         </div>
+        <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter requests by status">
+          <button type="button" aria-pressed="true" class="rounded-full bg-cbsua-primary px-3 py-1.5 text-sm font-medium text-white">All requests · 6</button>
+          <button type="button" aria-pressed="false" class="rounded-full bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-700 hover:bg-amber-100">Pending · 3</button>
+          <button type="button" aria-pressed="false" class="rounded-full bg-green-50 px-3 py-1.5 text-sm font-medium text-green-700 hover:bg-green-100">Approved · 1</button>
+          <button type="button" aria-pressed="false" class="rounded-full bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-100">Issued · 2</button>
+          <button type="button" aria-pressed="false" class="rounded-full bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100">Rejected · 0</button>
+          <button type="button" aria-pressed="false" class="rounded-full bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200">Cancelled · 0</button>
+        </div>
+        <p class="mt-3 text-xs text-cbsua-muted">Find requests by ID, office, employee, date, or status.</p>
       </div>
 
       <!-- Requests Table -->

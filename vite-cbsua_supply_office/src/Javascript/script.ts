@@ -614,12 +614,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         maxLength: 100, minLength: 2, autocomplete: 'organization-title'
       });
     }
-    const profilePassword = addAccountInput(accountForm, 'Current password to confirm changes', 'ims-profile-current-password', 'password', '', {
-      maxLength: 64, autocomplete: 'current-password'
-    });
     const accountFeedback = createElement('p', 'text-xs text-cbsua-muted');
     accountFeedback.setAttribute('aria-live', 'polite');
-    accountFeedback.textContent = 'Enter your current password to confirm these changes.';
     const saveProfile = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Save account details');
     saveProfile.type = 'submit';
     accountForm.append(accountFeedback, saveProfile);
@@ -636,10 +632,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           ...(['admin', 'staff'].includes(currentUser.role) ? {
             employeeId: accountForm.querySelector('#ims-account-employee-id').value.trim(),
             position: accountForm.querySelector('#ims-account-position').value.trim()
-          } : {}),
-          currentPassword: profilePassword.value
+          } : {})
         });
-        profilePassword.value = '';
         accountFeedback.className = 'text-xs text-green-700';
         accountFeedback.textContent = 'Your account details were saved.';
         accountForm.querySelector('#ims-account-username').value = user.username;
@@ -654,8 +648,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       'p',
       'text-sm text-cbsua-muted',
       ['admin', 'staff'].includes(currentUser.role)
-        ? 'Edit your own name, username, employee ID, and position. Your role and office assignment are managed by an administrator. Your current password is required to save changes.'
-        : 'Edit your own name and username. Your current password is required to save changes.'
+        ? 'Edit your own name, username, employee ID, and position. Your role and office assignment are managed by an administrator.'
+        : 'Edit your own name and username.'
     );
     dialogContent.append(accountHeading, accountDescription, accountForm);
 

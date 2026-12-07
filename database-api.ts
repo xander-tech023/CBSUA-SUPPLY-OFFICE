@@ -1205,7 +1205,6 @@ async function updateOwnAccountProfile(pool, user, changes) {
   const middleName = String(changes.middleName || '').trim();
   const surname = String(changes.surname || '').trim();
   const username = String(changes.username || '').trim().toLowerCase();
-  const currentPassword = changes.currentPassword;
   const canEditStaffDetails = ['admin', 'staff'].includes(user.role);
   const employeeId = canEditStaffDetails
     ? String(changes.employeeId || '').trim().toUpperCase()
@@ -1224,19 +1223,12 @@ async function updateOwnAccountProfile(pool, user, changes) {
   if (canEditStaffDetails && (position.length < 2 || position.length > 100)) {
     throw new ApiError(400, 'Position must be 2-100 characters.');
   }
-  if (typeof currentPassword !== 'string' || !currentPassword) {
-    throw new ApiError(400, 'Enter your current password to save account changes.');
-  }
-
   await withTransaction(pool, async connection => {
     const [rows] = await connection.execute(
-      'SELECT password_hash FROM users WHERE id = ? AND is_active = 1 FOR UPDATE',
+      'SELECT id FROM users WHERE id = ? AND is_active = 1 FOR UPDATE',
       [user.id]
     );
-    if (!rows[0] || !rows[0].password_hash
-      || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
-      throw new ApiError(401, 'Your current password is incorrect.');
-    }
+    if (!rows[0]) throw new ApiError(401, 'Your session is no longer active. Sign in again.');
     try {
       if (canEditStaffDetails) {
         await connection.execute(
