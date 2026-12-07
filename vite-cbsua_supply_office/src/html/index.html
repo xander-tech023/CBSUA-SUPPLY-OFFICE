@@ -10,6 +10,7 @@
   <script type="module" src="../Javascript/react-loader.ts"></script>
   <script type="module" src="../Javascript/script.ts"></script>
   <link rel="stylesheet" href="../CSS/style.css" />
+  <script type="module" src="../Javascript/form-validation.ts"></script>
 </head>
 
 <body class="font-sans min-h-screen login-page">
@@ -46,14 +47,12 @@
             <input
               type="text" id="username" autocomplete="username"
               class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary"
-              placeholder="Enter your username" aria-required="true" required />
-            <p class="text-red-500 text-sm mt-1 hidden" id="userErr">Please enter your username or email.</p>
+              placeholder="Enter your username" required />
           </div>
 
           <div>
             <label class="login-label" for="password">Password</label>
-            <input type="password" id="password" autocomplete="current-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary" placeholder="Enter your password" aria-required="true" required />
-            <p class="text-red-500 text-sm mt-1 hidden" id="passErr">Please enter your password.</p>
+            <input type="password" id="password" autocomplete="current-password" class="w-full px-4 py-3 border border-cbsua-border rounded-lg focus:outline-none focus:ring-2 focus:ring-cbsua-primary/25 focus:border-cbsua-primary" placeholder="Enter your password" required />
           </div>
 
           <div class="login-options">

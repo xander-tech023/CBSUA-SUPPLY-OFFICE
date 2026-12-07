@@ -273,7 +273,8 @@
         </div>
         <div>
           <label class="block font-medium mb-2" for="requestEmployeeId">Requesting employee ID *</label>
-          <input id="requestEmployeeId" type="text" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="Enter the employee ID" minlength="3" maxlength="24" pattern="[A-Za-z0-9\-]+" title="Use 3–24 letters, numbers, or hyphens." autocomplete="off" required />
+          <input id="requestEmployeeId" type="text" aria-describedby="requestEmployeeIdHint" class="w-full px-4 py-2.5 border border-cbsua-border rounded-lg" placeholder="Enter the employee ID" minlength="3" maxlength="24" pattern="[A-Za-z0-9\-]+" autocomplete="off" required />
+          <p id="requestEmployeeIdHint" class="mt-1 text-xs text-cbsua-muted">Use 3–24 letters, numbers, or hyphens.</p>
         </div>
         <div>
           <label class="block font-medium mb-2">Requested item *</label>

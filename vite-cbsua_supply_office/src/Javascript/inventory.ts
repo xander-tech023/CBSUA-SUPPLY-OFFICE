@@ -343,13 +343,15 @@ window.IMS.pageFeatures.push(() => {
         small { color: #4b5563; display: block; margin-top: 2px; }
         .low-stock { background: #fffbeb; }
         .out-of-stock { background: #fef2f2; }
-        .signatories { display: grid; gap: 32px; grid-template-columns: repeat(3, 1fr); margin-top: 48px; }
-        .signatory { min-width: 0; text-align: center; }
-        .signatory-line { border-top: 1px solid #374151; margin-bottom: 6px; }
-        .signatory-name { display: block; font-weight: 700; }
-        .signatory-role { color: #4b5563; display: block; margin-top: 2px; }
+        .signatories { break-inside: avoid; display: grid; gap: 32px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 42px; page-break-inside: avoid; }
+        .signatory { display: flex; flex-direction: column; min-height: 150px; min-width: 0; text-align: center; }
+        .signatory-label { font-size: 14px; text-align: left; }
+        .signatory-signature { align-items: flex-end; border-bottom: 1px solid #111; display: flex; flex: 1; justify-content: center; margin-top: 44px; min-height: 48px; }
+        .signatory-name { font-size: 12px; font-weight: 700; padding: 0 2px 3px; }
+        .signatory-role { font-size: 12px; margin-top: 8px; }
         #reportNotice { color: #b91c1c; display: none; font-weight: 700; margin: 12px; text-align: center; }
-        @media (max-width: 700px) { .signatories { gap: 24px; grid-template-columns: 1fr; } }
+        @media print { .signatory-name, .signatory-role, .signatory-label { color: #000; } }
+        @media screen and (max-width: 700px) { .signatories { gap: 24px; grid-template-columns: 1fr; } }
         @media screen { body { padding: 16px; } }
       </style></head><body>
       <header><img src="${escapeHtml(reportHeaderUrl)}" alt="CBSUA form header">
@@ -371,17 +373,19 @@ window.IMS.pageFeatures.push(() => {
       </tr></thead><tbody>${rows || '<tr><td colspan="9">No inventory items are recorded.</td></tr>'}</tbody></table>
       <div class="signatories">
         <div class="signatory">
-          <div class="signatory-line"></div>
-          <span class="signatory-name">Prepared by</span>
+          <div class="signatory-label">Prepared by:</div>
+          <div class="signatory-signature"></div>
+          <div class="signatory-role">Staff/Property Custodian</div>
         </div>
         <div class="signatory">
-          <div class="signatory-line"></div>
-          <span class="signatory-name">Checked by</span>
+          <div class="signatory-label">Checked by:</div>
+          <div class="signatory-signature"></div>
+          <div class="signatory-role">Supply Officer</div>
         </div>
         <div class="signatory">
-          <div class="signatory-line"></div>
-          <span class="signatory-name">DOUGLAS ANGEL A. ARAGON II, PhD</span>
-          <span class="signatory-role">Approved by · Campus Administrator</span>
+          <div class="signatory-label">Approved by:</div>
+          <div class="signatory-signature"><span class="signatory-name">DOUGLAS ANGEL A. ARAGON II, PhD</span></div>
+          <div class="signatory-role">Campus Administrator</div>
         </div>
       </div>
       <script>

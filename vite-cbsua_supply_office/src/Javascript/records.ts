@@ -174,7 +174,10 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
   }
 
   async function loadRecords() {
-    const response = await apiRequest('/api/records');
+    const recordsEndpoint = location.pathname.split('/').pop() === 'suppliers.html'
+      ? '/api/records?includeSupplierLogos=1'
+      : '/api/records';
+    const response = await apiRequest(recordsEndpoint);
     replaceRecords(response.records);
   }
 
@@ -383,12 +386,32 @@ window.IMS.pageFeatures = window.IMS.pageFeatures || [];
     const card = createElement('div', 'border border-cbsua-border rounded-lg p-4 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors');
     card.dataset.supplierId = supplier.id;
     const headingRow = createElement('div', 'flex justify-between items-start');
+    const headingContent = createElement('div', 'flex min-w-0 items-start gap-3');
     const headingGroup = document.createElement('div');
     headingGroup.append(
       createElement('h6', 'font-bold', `${supplier.id} — ${supplier.name}`),
       createElement('p', 'text-sm text-cbsua-muted mt-1', supplier.category)
     );
-    headingRow.append(headingGroup, createElement('span', 'text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium', 'Active'));
+    const initials = supplier.name.trim().split(/\s+/).slice(0, 2)
+      .map(part => part.charAt(0)).join('').toUpperCase() || 'S';
+    const defaultLogo = createElement(
+      'div',
+      'flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-cbsua-border bg-cbsua-primary/10 text-lg font-bold text-cbsua-primary',
+      initials
+    );
+    defaultLogo.setAttribute('role', 'img');
+    defaultLogo.setAttribute('aria-label', `${supplier.name} default logo`);
+    if (supplier.logoData) {
+      const logo = createElement('img', 'h-14 w-14 shrink-0 rounded-lg border border-cbsua-border bg-white object-contain p-1');
+      logo.src = supplier.logoData;
+      logo.alt = `${supplier.name} logo`;
+      logo.addEventListener('error', () => logo.replaceWith(defaultLogo), { once: true });
+      headingContent.append(logo);
+    } else {
+      headingContent.append(defaultLogo);
+    }
+    headingContent.append(headingGroup);
+    headingRow.append(headingContent, createElement('span', 'text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium', 'Active'));
     card.append(headingRow);
 
     const details = createElement('div', 'mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm');

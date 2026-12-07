@@ -489,6 +489,7 @@ async function saveSupplier(connection, record) {
   const contact = String(record.contact || '').trim();
   const address = String(record.address || '').trim();
   const { phone, email } = validateSupplierContactDetails(record.phone, record.email);
+  const logoData = validateSupplierLogo(record.logoData);
   if (!name || name.length > 150 || category.length > 150
     || !contact || contact.length > 150 || !address) {
     throw new ApiError(400, 'Enter a supplier name, contact person, and address within the allowed lengths.');
@@ -497,11 +498,32 @@ async function saveSupplier(connection, record) {
     connection, 'SUP', 'suppliers', 'supplier_code', 'SUP-'
   )).padStart(3, '0')}`;
   await connection.execute(
-    `INSERT INTO suppliers (supplier_code, name, category, contact_person, phone, email, address, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
-    [supplierCode, name, category || null, contact, phone, email, address]
+    `INSERT INTO suppliers (supplier_code, name, category, contact_person, phone, email, address, logo_data, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    [supplierCode, name, category || null, contact, phone, email, address, logoData]
   );
   return supplierCode;
+}
+
+function validateSupplierLogo(value) {
+  const logoData = String(value || '').trim();
+  if (!logoData) return null;
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(logoData);
+  if (!match) throw new ApiError(400, 'Choose a PNG, JPG, or WebP image for the supplier logo.');
+
+  const image = Buffer.from(match[2], 'base64');
+  if (image.length > 10 * 1024 * 1024 || image.toString('base64') !== match[2]) {
+    throw new ApiError(400, 'The supplier logo must be a valid image no larger than 10 MB.');
+  }
+  const isPng = match[1] === 'png' && image.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
+  const isJpeg = match[1] === 'jpeg' && image.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  const isWebp = match[1] === 'webp' && image.length >= 12
+    && image.toString('ascii', 0, 4) === 'RIFF'
+    && image.toString('ascii', 8, 12) === 'WEBP';
+  if (!isPng && !isJpeg && !isWebp) {
+    throw new ApiError(400, 'The selected file does not match a supported image format.');
+  }
+  return logoData;
 }
 
 function validateSupplierContactDetails(phoneValue, emailValue) {
@@ -848,15 +870,16 @@ async function updateSupplier(connection, supplierCode, changes) {
   const contact = String(changes.contact || '').trim();
   const address = String(changes.address || '').trim();
   const { phone, email } = validateSupplierContactDetails(changes.phone, changes.email);
+  const logoData = validateSupplierLogo(changes.logoData);
   if (!name || name.length > 150 || category.length > 150
     || !contact || contact.length > 150 || !address) {
     throw new ApiError(400, 'Enter a supplier name, contact person, and address within the allowed lengths.');
   }
   const [result] = await connection.execute(
-    `UPDATE suppliers SET name = ?, category = ?, contact_person = ?, phone = ?, email = ?, address = ?
+    `UPDATE suppliers SET name = ?, category = ?, contact_person = ?, phone = ?, email = ?, address = ?, logo_data = ?
       WHERE supplier_code = ? AND is_active = 1`,
     [
-      name, category || null, contact, phone, email, address, supplierCode
+      name, category || null, contact, phone, email, address, logoData, supplierCode
     ]
   );
   if (!result.affectedRows) throw new ApiError(404, 'The supplier could not be found.');
@@ -936,7 +959,8 @@ function inventoryStatus(item) {
   return lowStock ? 'Low stock' : 'In stock';
 }
 
-async function readRecords(pool, user) {
+async function readRecords(pool, user, includeSupplierLogos = false) {
+  const supplierLogoColumn = includeSupplierLogos ? 's.logo_data' : "''";
   const [items, requests, suppliers, receipts, issuances, categories, quotas, annualBudgets] = await Promise.all([
     pool.execute(
       `SELECT i.*, c.name AS category, s.name AS supplier
@@ -964,6 +988,7 @@ async function readRecords(pool, user) {
     ),
     pool.execute(
       `SELECT s.supplier_code, s.name, s.category, s.contact_person, s.phone, s.email, s.address,
+              ${supplierLogoColumn} AS logo_data,
               (SELECT COUNT(*) FROM inventory_items i WHERE i.supplier_id = s.id AND i.is_active = 1) AS item_count,
               (SELECT COUNT(*) FROM stock_receipts r WHERE r.supplier_id = s.id) AS delivery_count
          FROM suppliers s WHERE s.is_active = 1 ORDER BY s.id`
@@ -1101,6 +1126,7 @@ async function readRecords(pool, user) {
     phone: supplier.phone || '',
     email: supplier.email || '',
     address: supplier.address || '',
+    logoData: supplier.logo_data || '',
     items: Number(supplier.item_count),
     deliveries: Number(supplier.delivery_count)
   }));
@@ -1830,7 +1856,9 @@ function registerDatabaseApi(app, pool) {
   }));
 
   app.get('/api/records', authenticated, route(async (request, response) => {
-    response.json({ records: await readRecords(pool, request.user) });
+    response.json({
+      records: await readRecords(pool, request.user, request.query.includeSupplierLogos === '1')
+    });
   }));
 
   app.post('/api/records/mutation', authenticated, route(async (request, response) => {
@@ -1888,7 +1916,7 @@ function registerDatabaseApi(app, pool) {
         savedId = String(payload.requestId || '');
         await cancelRequest(connection, savedId, request.user);
       }
-      const records = await readRecords(connection, request.user);
+      const records = await readRecords(connection, request.user, resource === 'suppliers');
       const record = resource
         ? records[resource]?.find(entry => String(entry.id) === String(savedId)) || null
         : null;

@@ -360,6 +360,13 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
       PRIMARY KEY (sequence_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+    const [supplierLogoColumns] = await pool.execute(
+      "SHOW COLUMNS FROM suppliers LIKE 'logo_data'"
+    );
+    if (supplierLogoColumns.length === 0) {
+      await pool.query('ALTER TABLE suppliers ADD COLUMN logo_data LONGTEXT NULL AFTER address');
+    }
+
     const [attachmentColumns] = await pool.execute(
       "SHOW COLUMNS FROM stock_receipts LIKE 'attachment_name'"
     );

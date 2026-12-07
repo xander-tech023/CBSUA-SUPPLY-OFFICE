@@ -13,6 +13,7 @@ export function initializeLogin() {
   const passInput = document.getElementById('password');
   const loginForm = document.getElementById('loginForm');
   const errorMessage = document.getElementById('loginErr');
+  const usernameInput = document.getElementById('username');
   const loginHeading = document.getElementById('loginHeading');
   const registrationForm = document.getElementById('registrationForm');
   const loginLayout = document.querySelector('.login-layout');
@@ -627,7 +628,7 @@ export function initializeLogin() {
 
   loginForm?.addEventListener('submit', event => {
     event.preventDefault();
-    const username = document.getElementById('username').value.trim().toLowerCase();
+    const username = usernameInput.value.trim().toLowerCase();
     const password = passInput.value;
     errorMessage.classList.add('hidden');
     window.IMS.accounts.login(null, username, password, document.getElementById('rememberMe').checked)
@@ -645,5 +646,4 @@ export function initializeLogin() {
         errorMessage.classList.remove('hidden');
       });
   });
-
 }

@@ -338,9 +338,14 @@ document.addEventListener('DOMContentLoaded', () => {
         th, td { border: 1px solid #555; padding: 6px; text-align: left; }
         th { background: #e8f5e9; }
         .empty { padding: 20px; text-align: center; }
-        .signatures { display: flex; justify-content: space-between; margin-top: 48px; }
-        .signature { border-top: 1px solid #333; min-width: 220px; padding-top: 6px; text-align: center; }
+        .signatories { break-inside: avoid; display: grid; gap: 32px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 42px; page-break-inside: avoid; }
+        .signatory { display: flex; flex-direction: column; min-height: 150px; min-width: 0; text-align: center; }
+        .signatory-label { font-size: 16px; text-align: left; }
+        .signatory-signature { align-items: flex-end; border-bottom: 1px solid #111; display: flex; flex: 1; justify-content: center; margin-top: 44px; min-height: 48px; }
+        .signatory-name { font-size: 14px; font-weight: 700; padding: 0 2px 3px; }
+        .signatory-role { font-size: 14px; margin-top: 8px; }
         #reportNotice { color: #b91c1c; font-weight: bold; text-align: center; }
+        @media print { .signatory-name, .signatory-role, .signatory-label { color: #000; } }
         @media screen { body { margin: 24px auto; max-width: 1120px; } }
       </style></head><body>
       <div class="header"><img src="${escapeHtml(reportHeaderUrl)}" alt="CBSUA form header"></div>
@@ -350,7 +355,23 @@ document.addEventListener('DOMContentLoaded', () => {
       <p id="reportNotice" hidden></p>
       <table><thead><tr><th>No.</th><th>Movement</th><th>Reference</th><th>Item</th><th>Quantity</th><th>Office / Supplier</th><th>Recorded by</th></tr></thead>
       <tbody>${tableRows}</tbody></table>
-      <div class="signatures"><div class="signature">Prepared by</div><div class="signature">Checked by</div><div class="signature">Approved by</div></div>
+      <section class="signatories" aria-label="Report signatories">
+        <div class="signatory">
+          <div class="signatory-label">Prepared by:</div>
+          <div class="signatory-signature"></div>
+          <div class="signatory-role">Staff/Property Custodian</div>
+        </div>
+        <div class="signatory">
+          <div class="signatory-label">Checked by:</div>
+          <div class="signatory-signature"></div>
+          <div class="signatory-role">Supply Officer</div>
+        </div>
+        <div class="signatory">
+          <div class="signatory-label">Approved by:</div>
+          <div class="signatory-signature"><span class="signatory-name">DOUGLAS ANGEL A. ARAGON II, PhD</span></div>
+          <div class="signatory-role">Campus Administrator</div>
+        </div>
+      </section>
       <script>window.addEventListener('load', () => { const header = document.querySelector('.header img'); if (!header?.naturalWidth) { const notice = document.getElementById('reportNotice'); notice.hidden = false; notice.textContent = 'The report header image could not be loaded. Check the image path before printing.'; return; } setTimeout(() => { window.focus(); window.print(); }, 250); });</script>
       </body></html>`);
     reportWindow.document.close();

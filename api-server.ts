@@ -140,7 +140,14 @@ function createApplication(
     response.setHeader('Permissions-Policy', 'camera=(self)');
     next();
   });
-  app.use(express.json({ limit: '8kb' }));
+  const standardJsonParser = express.json({ limit: '8kb' });
+  const recordMutationJsonParser = express.json({ limit: '14mb' });
+  app.use((request, response, next) => {
+    const parser = request.method === 'POST' && request.path === '/api/records/mutation'
+      ? recordMutationJsonParser
+      : standardJsonParser;
+    parser(request, response, next);
+  });
   app.use('/api', (request, response, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
     const requestOrigin = request.get('origin') || request.get('referer');

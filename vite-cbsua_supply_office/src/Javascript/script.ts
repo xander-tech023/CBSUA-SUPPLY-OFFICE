@@ -1,4 +1,4 @@
-import { isPhilippineMobileNumber, isValidContactEmail } from './accounts.ts';
+import { isValidContactEmail } from './accounts.ts';
 
 const currentPage = location.pathname.split('/').pop() || 'index.html';
 window.IMS = window.IMS || {};
@@ -163,6 +163,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     'receive_stock.html': 'supplierModal'
   }[currentPage];
   const pageModal = modalId ? document.getElementById(modalId) : null;
+  let modalScrollLockState = null;
+  function syncModalScrollLock() {
+    const hasOpenModal = [...document.querySelectorAll('.fixed.inset-0:not(.ims-menu-backdrop)')]
+      .some(overlay => !overlay.hidden && !overlay.classList.contains('hidden'));
+    if (hasOpenModal && !modalScrollLockState) {
+      modalScrollLockState = {
+        documentOverflow: document.documentElement.style.overflow,
+        bodyOverflow: document.body.style.overflow
+      };
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    } else if (!hasOpenModal && modalScrollLockState) {
+      document.documentElement.style.overflow = modalScrollLockState.documentOverflow;
+      document.body.style.overflow = modalScrollLockState.bodyOverflow;
+      modalScrollLockState = null;
+    }
+  }
+  const modalObserver = new MutationObserver(syncModalScrollLock);
+  modalObserver.observe(document.body, {
+    attributes: true,
+    attributeFilter: ['class', 'hidden'],
+    childList: true,
+    subtree: true
+  });
+  syncModalScrollLock();
   const requestClassifications = {
     consumable: {
       label: 'Consumable',
@@ -181,7 +206,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
   let modalOpener = null;
-  let previousBodyOverflowY = '';
   function resetRequestClassification(form) {
     if (!form) return;
     form.hidden = true;
@@ -230,10 +254,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   function openModal(opener) {
     if (!pageModal) return;
     modalOpener = opener || document.activeElement;
-    if (pageModal.classList.contains('hidden')) {
-      previousBodyOverflowY = document.body.style.overflowY;
-      document.body.style.overflowY = 'hidden';
-    }
     if (pageModal.id === 'requestModal') {
       const requestForm = pageModal.querySelector('#requestForm');
       if (requestForm) {
@@ -277,7 +297,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   function closeModal() {
     if (!pageModal) return;
     pageModal.classList.add('hidden');
-    document.body.style.overflowY = previousBodyOverflowY;
     modalOpener?.focus();
   }
   function resetModalForm(form) {
@@ -304,6 +323,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const quantityInput = [...form.querySelectorAll('input[type="number"]')][1];
       if (quantityInput) quantityInput.readOnly = true;
     }
+  }
+
+  function updateSupplierLogoPreview(form, logoData) {
+    const preview = form.querySelector('[data-supplier-logo-preview]');
+    const image = preview?.querySelector('img');
+    if (image) image.src = logoData || '';
+    if (preview) preview.hidden = !logoData;
   }
 
   // Shared IMS behavior
@@ -497,12 +523,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const dialogActions = dialog.querySelector('.ims-settings-actions');
   let dialogOpener = null;
   let confirmationAction = null;
-  let previousDocumentOverflow = null;
   function closeDialog() {
-    if (!dialog.hidden) {
-      document.documentElement.style.overflow = previousDocumentOverflow || '';
-      previousDocumentOverflow = null;
-    }
     dialog.hidden = true;
     dialog.classList.add('hidden');
     dialog.classList.remove('grid');
@@ -512,15 +533,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (dialogOpener?.isConnected) dialogOpener.focus();
     dialogOpener = null;
   }
-  function showDialog() {
-    if (dialog.hidden) previousDocumentOverflow = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
+  function showDialog(showClose = true) {
     dialog.hidden = false;
     dialog.classList.remove('hidden');
     dialog.classList.add('grid');
-    dialog.querySelector('.ims-settings-close').focus();
+    const closeButton = dialog.querySelector('.ims-settings-close');
+    closeButton.hidden = !showClose;
+    closeButton.style.display = showClose ? '' : 'none';
+    (showClose ? closeButton : dialogActions.querySelector('button'))?.focus();
   }
-  function showConfirmation(title, description, confirmLabel, onConfirm, danger = false, request = null) {
+  function showConfirmation(title, description, confirmLabel, onConfirm, danger = false, request = null, showPrompt = true, showClose = true) {
     dialogOpener = document.activeElement;
     dialogTitle.textContent = title;
     dialogDescription.textContent = description;
@@ -542,9 +564,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         details.append(group);
       });
       dialogContent.replaceChildren(details);
-    } else {
+    } else if (showPrompt) {
       const prompt = createElement('div', 'mx-auto grid h-12 w-12 place-items-center rounded-full bg-cbsua-light text-xl font-bold text-cbsua-primary', danger ? '!' : '?');
       dialogContent.replaceChildren(prompt);
+    } else {
+      dialogContent.replaceChildren();
     }
     dialogActions.replaceChildren();
     const cancelButton = createElement('button', 'rounded-lg border border-gray-300 px-4 py-2 dark:border-gray-600', 'Cancel');
@@ -555,7 +579,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     confirmButton.dataset.confirmDialog = '';
     dialogActions.append(cancelButton, confirmButton);
     confirmationAction = onConfirm;
-    showDialog();
+    showDialog(showClose);
   }
   function trapFocus(event, container, selector) {
     if (event.key !== 'Tab') return;
@@ -864,7 +888,10 @@ document.addEventListener('DOMContentLoaded', async () => {
               showToast('Could not sign out. Please try again.');
             }
           },
-          true
+          true,
+          null,
+          false,
+          false
         );
       }
       if (target.matches('[data-request-action]')) {
@@ -922,6 +949,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         const fields = [...form.querySelectorAll('input, select, textarea')];
         [supplier.id, supplier.name, supplier.category, supplier.contact, supplier.phone, supplier.email, supplier.address]
           .forEach((value, index) => { fields[index].value = value || ''; });
+        form.dataset.supplierLogoData = supplier.logoData || '';
+        updateSupplierLogoPreview(form, form.dataset.supplierLogoData);
         fields[0].readOnly = true;
         form.dataset.editingSupplier = supplier.id;
         document.querySelector('#supplierModal h3').textContent = `Edit ${supplier.name}`;
@@ -1025,46 +1054,67 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Form handlers
   function setupForms() {
     const supplierForm = document.getElementById('supplierForm');
-    const supplierFormError = supplierForm?.querySelector('#supplierFormError');
-    const clearSupplierErrors = () => {
-      supplierForm?.querySelectorAll('[data-field-error]').forEach(error => {
-        error.textContent = '';
-        error.classList.add('hidden');
-      });
-      supplierForm?.querySelectorAll('[aria-invalid="true"]').forEach(input => {
-        input.removeAttribute('aria-invalid');
-        input.classList.remove('border-red-500');
-      });
-      if (supplierFormError) {
-        supplierFormError.textContent = '';
-        supplierFormError.classList.add('hidden');
+    let supplierLogoReadToken = 0;
+    supplierForm?.addEventListener('change', event => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || input.id !== 'supplierLogo') return;
+      const readToken = ++supplierLogoReadToken;
+      delete supplierForm.dataset.supplierLogoLoading;
+      const file = input.files?.[0];
+      if (!file) return;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        input.value = '';
+        return showToast('Choose a PNG, JPG, or WebP image for the supplier logo.');
       }
-    };
-    const setSupplierFieldError = (name, message) => {
-      const input = supplierForm?.querySelector(`[name="${name}"]`);
-      const error = supplierForm?.querySelector(`[data-field-error="${name}"]`);
-      if (!input || !error) return;
-      input.setAttribute('aria-invalid', 'true');
-      input.classList.add('border-red-500');
-      error.textContent = message;
-      error.classList.remove('hidden');
-    };
+      if (file.size > 10 * 1024 * 1024) {
+        input.value = '';
+        return showToast('The supplier logo must be no larger than 10 MB.');
+      }
+      supplierForm.dataset.supplierLogoLoading = 'true';
+      const reader = new FileReader();
+      reader.addEventListener('load', () => {
+        if (readToken !== supplierLogoReadToken) return;
+        delete supplierForm.dataset.supplierLogoLoading;
+        if (typeof reader.result !== 'string') {
+          return showToast('The supplier logo could not be read. Choose another image and try again.');
+        }
+        supplierForm.dataset.supplierLogoData = reader.result;
+        updateSupplierLogoPreview(supplierForm, reader.result);
+      });
+      reader.addEventListener('error', () => {
+        if (readToken !== supplierLogoReadToken) return;
+        delete supplierForm.dataset.supplierLogoLoading;
+        showToast('The supplier logo could not be read. Choose another image and try again.');
+      });
+      reader.readAsDataURL(file);
+    });
+    supplierForm?.addEventListener('click', event => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('[data-remove-supplier-logo]')) return;
+      supplierLogoReadToken++;
+      delete supplierForm.dataset.supplierLogoLoading;
+      supplierForm.dataset.supplierLogoData = '';
+      supplierForm.querySelector('#supplierLogo').value = '';
+      updateSupplierLogoPreview(supplierForm, '');
+    });
     supplierForm?.addEventListener('input', event => {
       const input = event.target;
       if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) return;
       if (input.name === 'phoneNumber') input.value = input.value.replace(/\D/g, '').slice(0, 11);
-      supplierFormError?.classList.add('hidden');
-      const isValid = input.name === 'phoneNumber'
-        ? isPhilippineMobileNumber(input.value)
-        : input.name === 'emailAddress'
-          ? isValidContactEmail(input.value)
-          : Boolean(input.value.trim());
-      if (isValid) {
-        input.removeAttribute('aria-invalid');
-        input.classList.remove('border-red-500');
-        const error = supplierForm.querySelector(`[data-field-error="${input.name}"]`);
-        error?.classList.add('hidden');
+      if (input.name === 'supplierName') input.setCustomValidity('');
+      if (input.name === 'emailAddress') {
+        input.setCustomValidity(input.value && !isValidContactEmail(input.value)
+          ? 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.'
+          : '');
       }
+    });
+    supplierForm?.addEventListener('reset', () => {
+      supplierForm.querySelector('#supplierName')?.setCustomValidity('');
+      supplierForm.querySelector('#emailAddress')?.setCustomValidity('');
+      supplierLogoReadToken++;
+      delete supplierForm.dataset.supplierLogoLoading;
+      delete supplierForm.dataset.supplierLogoData;
+      updateSupplierLogoPreview(supplierForm, '');
     });
 
     document.addEventListener('submit', async event => {
@@ -1231,35 +1281,26 @@ document.addEventListener('DOMContentLoaded', async () => {
           : `${savedRequest.id} saved successfully as pending.`);
       }
       if (form.id === 'supplierForm') {
+        if (form.dataset.supplierLogoLoading) {
+          return showToast('Wait for the supplier logo to finish loading before saving.');
+        }
         const fields = [...form.querySelectorAll('input, select, textarea')];
-        clearSupplierErrors();
+        const emailField = fields[5];
+        emailField.setCustomValidity(emailField.value && !isValidContactEmail(emailField.value)
+          ? 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.'
+          : '');
+        if (!emailField.reportValidity()) return;
         const supplier = {
           id: fields[0].value.trim(), name: fields[1].value.trim(), category: fields[2].value.trim(),
-          contact: fields[3].value.trim(), phone: fields[4].value.trim(), email: fields[5].value.trim(), address: fields[6].value.trim()
+          contact: fields[3].value.trim(), phone: fields[4].value.trim(), email: fields[5].value.trim(),
+          address: fields[6].value.trim(), logoData: form.dataset.supplierLogoData || ''
         };
-        if (!supplier.name) setSupplierFieldError('supplierName', 'Enter the supplier business name.');
-        if (!supplier.contact) setSupplierFieldError('contactPerson', 'Enter the contact person.');
-        if (!isPhilippineMobileNumber(supplier.phone)) {
-          setSupplierFieldError('phoneNumber', 'Enter an 11-digit mobile number starting with 09.');
-        }
-        if (!isValidContactEmail(supplier.email)) {
-          setSupplierFieldError('emailAddress', 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.');
-        }
-        if (!supplier.address) setSupplierFieldError('supplierAddress', 'Enter the supplier address.');
-        const invalidSupplierField = form.querySelector('[aria-invalid="true"]');
-        if (invalidSupplierField) {
-          invalidSupplierField.focus();
-          return;
-        }
         const supplierBeingEdited = form.dataset.editingSupplier;
         if (getLocalRecords('suppliers').some(entry =>
           entry.id !== supplierBeingEdited
           && entry.name.toLowerCase() === supplier.name.toLowerCase())) {
-          if (supplierFormError) {
-            supplierFormError.textContent = 'A supplier with this name already exists.';
-            supplierFormError.classList.remove('hidden');
-          }
-          fields[1].focus();
+          fields[1].setCustomValidity('A supplier with this name already exists.');
+          fields[1].reportValidity();
           return;
         }
         const savedSupplier = supplierBeingEdited

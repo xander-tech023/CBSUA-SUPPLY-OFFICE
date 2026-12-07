@@ -1,43 +1,98 @@
+const formControlSelector = 'input, select, textarea';
+let validationMessageId = 0;
+
+function getValidationMessage(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
+  const validity = field.validity;
+  if (validity.valueMissing) return 'Please fill out this field.';
+  if (validity.typeMismatch) {
+    return field instanceof HTMLInputElement && field.type === 'email'
+      ? 'Enter a valid email address.'
+      : 'Enter a value in the required format.';
+  }
+  if (validity.patternMismatch) return 'Check the required format.';
+  if (validity.tooShort) return `Enter at least ${field.minLength} characters.`;
+  if (validity.tooLong) return `Use no more than ${field.maxLength} characters.`;
+  if (validity.rangeUnderflow) return `Enter a value of at least ${field.min}.`;
+  if (validity.rangeOverflow) return `Enter a value no greater than ${field.max}.`;
+  if (validity.stepMismatch) return 'Enter a valid value.';
+  if (validity.badInput) return 'Enter a valid value.';
+  if (validity.customError) return field.validationMessage;
+  return 'Check this field.';
+}
+
+function isFormControl(target: EventTarget | null): target is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
+  return target instanceof HTMLInputElement
+    || target instanceof HTMLSelectElement
+    || target instanceof HTMLTextAreaElement;
+}
+
+function clearValidationMessage(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
+  const message = field.parentElement?.querySelector(`[data-validation-for="${field.id}"]`);
+  if (!message) return;
+  message.remove();
+  const describedBy = (field.getAttribute('aria-describedby') || '')
+    .split(/\s+/)
+    .filter(id => id && id !== message.id);
+  if (describedBy.length) field.setAttribute('aria-describedby', describedBy.join(' '));
+  else field.removeAttribute('aria-describedby');
+  field.removeAttribute('aria-invalid');
+  field.classList.remove('border-red-500');
+}
+
+function showValidationMessage(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) {
+  if (field.disabled
+    || (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.readOnly
+    || field.validity.valid) {
+    clearValidationMessage(field);
+    return;
+  }
+
+  let message = field.parentElement?.querySelector<HTMLElement>(`[data-validation-for="${field.id}"]`);
+  if (!message) {
+    if (!field.id) field.id = `validation-field-${++validationMessageId}`;
+    message = document.createElement('p');
+    message.id = `validation-message-${++validationMessageId}`;
+    message.dataset.validationFor = field.id;
+    message.className = 'mt-1 text-xs text-red-600';
+    message.setAttribute('role', 'alert');
+    field.insertAdjacentElement('afterend', message);
+  }
+  message.textContent = getValidationMessage(field);
+  field.setAttribute('aria-invalid', 'true');
+  field.classList.add('border-red-500');
+  const describedBy = new Set((field.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+  describedBy.add(message.id);
+  field.setAttribute('aria-describedby', [...describedBy].join(' '));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const today = new Date();
   today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
   const minimumDate = today.toISOString().slice(0, 10);
-  document.querySelectorAll('input[type="date"][required]').forEach(input => {
+  document.querySelectorAll<HTMLInputElement>('input[type="date"][required]').forEach(input => {
     input.min = minimumDate;
     if (input.value && input.value < minimumDate) input.value = minimumDate;
   });
 
-  let messageNumber = 0;
-  const validate = field => {
-    if (field.disabled || field.readOnly || !field.matches('input, select, textarea')) return;
-    field.dataset.validationTouched = 'true';
-    const invalid = !field.validity.valid;
-    field.setAttribute('aria-invalid', String(invalid));
-    field.classList.toggle('border-red-500', invalid);
-    field.classList.toggle('border-green-600', !invalid && (field.required || field.value));
-    let message = field.nextElementSibling?.matches('[data-validation-for]') ? field.nextElementSibling : null;
-    if (invalid) {
-      if (!message) {
-        if (!field.id) field.id = `validated-field-${messageNumber + 1}`;
-        message = document.createElement('p');
-        message.className = 'mt-1 text-sm text-red-600';
-        message.dataset.validationFor = field.id;
-        message.id = `validation-message-${++messageNumber}`;
-        message.setAttribute('role', 'status');
-        field.insertAdjacentElement('afterend', message);
-      }
-      message.textContent = field.validationMessage;
-      field.setAttribute('aria-describedby', message.id);
-    } else {
-      message?.remove();
-      field.removeAttribute('aria-describedby');
-    }
+  document.addEventListener('invalid', event => {
+    if (!isFormControl(event.target)) return;
+    event.preventDefault();
+    showValidationMessage(event.target);
+  }, true);
+
+  const updateValidationMessage = (event: Event) => {
+    if (!isFormControl(event.target)) return;
+    if (event.target.validity.valid) clearValidationMessage(event.target);
+    else if (event.target.hasAttribute('aria-invalid')) showValidationMessage(event.target);
   };
-  const validateTouchedField = event => {
-    if (event.target.dataset.validationTouched === 'true') validate(event.target);
-  };
-  document.addEventListener('blur', event => validate(event.target), true);
-  document.addEventListener('invalid', event => validate(event.target), true);
-  document.addEventListener('input', validateTouchedField);
-  document.addEventListener('change', validateTouchedField);
+  document.addEventListener('input', updateValidationMessage);
+  document.addEventListener('change', updateValidationMessage);
+  document.addEventListener('reset', event => {
+    if (!(event.target instanceof HTMLFormElement)) return;
+    const form = event.target;
+    window.setTimeout(() => {
+      form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(formControlSelector)
+        .forEach(clearValidationMessage);
+    });
+  });
 });
