@@ -520,13 +520,25 @@ window.IMS.pageFeatures.push(() => {
     event.stopPropagation();
     if (!validateCategoryName() || !categoryForm.reportValidity()) return;
 
+    const submitButton = categoryForm.querySelector('button[type="submit"]');
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = 'Saving...';
+    }
     const name = categoryNameInput.value.trim();
-    const category = await window.IMS.saveRecord('categories', { name });
-    if (!category) return;
-    loadCategories();
-    addCategoryOption(category);
-    closeCategoryModal();
-    window.IMS.showToast(`${category.id} — ${name} added successfully.`);
+    try {
+      const category = await window.IMS.saveRecord('categories', { name });
+      if (!category) return;
+      loadCategories();
+      addCategoryOption(category);
+      closeCategoryModal();
+      window.IMS.showToast(`${category.id} — ${name} added successfully.`);
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = 'Save category';
+      }
+    }
   });
   window.addEventListener('ims:records-updated', loadCategories);
   refreshSuppliers();
