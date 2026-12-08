@@ -62,21 +62,24 @@
           <p class="text-cbsua-muted text-sm" data-end-user-page-description>Track your office's requests and allocations.</p>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-3">
-          <div class="relative">
-            <button type="button" class="relative p-2 border border-cbsua-border rounded-lg hover:bg-gray-50" id="userNotificationToggle" aria-label="Request notifications" aria-controls="userNotificationPanel" aria-expanded="false">
-              <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span id="userNotificationBadge" class="hidden absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-semibold flex items-center justify-center" aria-hidden="true">0</span>
-            </button>
-            <section id="userNotificationPanel" class="hidden absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-cbsua-border bg-white shadow-xl" aria-labelledby="userNotificationHeading">
-              <div class="flex items-center justify-between border-b border-cbsua-border px-4 py-3">
-                <div>
-                  <h3 id="userNotificationHeading" class="font-semibold">Request updates</h3>
-                  <span id="userNotificationSummary" class="text-xs text-cbsua-muted">No new updates</span>
+          <div class="flex items-center gap-3" data-end-user-dashboard-controls>
+            <div class="relative">
+              <button type="button" class="relative p-2 border border-cbsua-border rounded-lg hover:bg-gray-50" id="userNotificationToggle" aria-label="Request notifications" aria-controls="userNotificationPanel" aria-expanded="false">
+                <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span id="userNotificationBadge" class="hidden absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-semibold flex items-center justify-center" aria-hidden="true">0</span>
+              </button>
+              <section id="userNotificationPanel" class="hidden absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-cbsua-border bg-white shadow-xl" aria-labelledby="userNotificationHeading">
+                <div class="flex items-center justify-between border-b border-cbsua-border px-4 py-3">
+                  <div>
+                    <h3 id="userNotificationHeading" class="font-semibold">Request updates</h3>
+                    <span id="userNotificationSummary" class="text-xs text-cbsua-muted">No new updates</span>
+                  </div>
+                  <button type="button" id="markNotificationsRead" class="text-xs font-medium text-cbsua-primary hover:underline" disabled>Mark all read</button>
                 </div>
-                <button type="button" id="markNotificationsRead" class="text-xs font-medium text-cbsua-primary hover:underline" disabled>Mark all read</button>
-              </div>
-              <div id="userNotificationList" class="max-h-96 overflow-y-auto" aria-live="polite"></div>
-            </section>
+                <div id="userNotificationList" class="max-h-96 overflow-y-auto" aria-live="polite"></div>
+              </section>
+            </div>
+            <button type="button" class="p-2 border border-cbsua-border rounded-lg hover:bg-gray-50" id="themeToggle" aria-label="Change appearance"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           </div>
           <div class="relative">
             <button type="button" class="grid h-10 w-10 place-items-center rounded-full bg-cbsua-primary text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cbsua-primary focus-visible:ring-offset-2" data-profile-avatar data-open-profile aria-label="Open profile" aria-haspopup="dialog" aria-controls="profileDropdown" aria-expanded="false">
@@ -136,12 +139,10 @@
         </div>
         <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label for="availableItemSearch" class="mb-1 block text-sm font-medium">Search items</label>
-            <input id="availableItemSearch" type="search" class="form-input w-full" placeholder="Search by item name or ID" autocomplete="off">
+            <input id="availableItemSearch" type="search" class="form-input w-full border border-black" placeholder="Search by item name or ID" autocomplete="off" aria-label="Search items">
           </div>
           <div>
-            <label for="availableItemCategory" class="mb-1 block text-sm font-medium">Category</label>
-            <select id="availableItemCategory" class="form-input w-full">
+            <select id="availableItemCategory" class="form-input w-full border border-black" aria-label="Category">
               <option value="">All categories</option>
             </select>
           </div>

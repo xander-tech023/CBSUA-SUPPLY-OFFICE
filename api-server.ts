@@ -32,7 +32,9 @@ const assetFields = [
   'iarDate',
   'fundCluster',
   'issuedOn',
-  'issuanceReference'
+  'issuanceReference',
+  'materialRequisition',
+  'requestingEmployee'
 ];
 
 function getLanIPv4Address() {
@@ -141,11 +143,14 @@ function createApplication(
     next();
   });
   const standardJsonParser = express.json({ limit: '8kb' });
+  const profileImageJsonParser = express.json({ limit: '3mb' });
   const recordMutationJsonParser = express.json({ limit: '14mb' });
   app.use((request, response, next) => {
     const parser = request.method === 'POST' && request.path === '/api/records/mutation'
       ? recordMutationJsonParser
-      : standardJsonParser;
+      : request.method === 'PUT' && request.path === '/api/accounts/me/avatar'
+        ? profileImageJsonParser
+        : standardJsonParser;
     parser(request, response, next);
   });
   app.use('/api', (request, response, next) => {

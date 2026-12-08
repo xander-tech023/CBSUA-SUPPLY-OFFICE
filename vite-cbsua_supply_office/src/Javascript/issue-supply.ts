@@ -38,6 +38,9 @@ window.IMS.pageFeatures.push(() => {
   const header = document.querySelector('main .border-2');
   let selectedItem = null;
   let selectedRequest = null;
+  let recipientLookupRequestId = '';
+  let verifiedRecipientRequestId = '';
+  let recipientLookupSequence = 0;
   let lastIssuance = [...getLocalRecords('issuances')]
     .sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt))[0] || null;
   const printDocument = document.createElement('article');
@@ -79,6 +82,9 @@ window.IMS.pageFeatures.push(() => {
       requestedInput.value = '';
       officeInput.value = '';
       recipientInput.value = '';
+      recipientLookupRequestId = '';
+      verifiedRecipientRequestId = '';
+      recipientLookupSequence += 1;
       quantityInput.value = '';
       quantityInput.removeAttribute('max');
       issueButton.disabled = true;
@@ -115,15 +121,44 @@ window.IMS.pageFeatures.push(() => {
     if (audit.office) audit.office.textContent = selectedRequest.office;
     if (audit.handler) audit.handler.textContent = window.IMS.currentUser.name;
     if (audit.date) audit.date.textContent = form.querySelector('#issueDate').value;
+    if (recipientLookupRequestId !== selectedRequest.id) {
+      recipientLookupRequestId = selectedRequest.id;
+      verifiedRecipientRequestId = '';
+      const requestId = selectedRequest.id;
+      const lookupSequence = ++recipientLookupSequence;
+      window.IMS.accounts.findRequestingEndUser(selectedRequest).then(account => {
+        if (lookupSequence !== recipientLookupSequence || selectedRequest?.id !== requestId) return;
+        if (!account?.name) {
+          recipientInput.value = '';
+          if (audit.recipient) audit.recipient.textContent = '—';
+          issueButton.disabled = true;
+          showToast('The end user for this request could not be verified.');
+          return;
+        }
+        recipientInput.value = account.name;
+        verifiedRecipientRequestId = requestId;
+        if (audit.recipient) audit.recipient.textContent = account.name;
+        updatePreview();
+      }).catch(error => {
+        if (lookupSequence !== recipientLookupSequence || selectedRequest?.id !== requestId) return;
+        recipientInput.value = '';
+        issueButton.disabled = true;
+        const detail = error instanceof Error ? error.message : 'Please try again.';
+        showToast(`Could not verify the end user for this request: ${detail}`);
+      });
+    }
     if (resetQuantity || !quantityInput.value) {
       quantityInput.value = maximumIssue > 0 ? String(maximumIssue) : '';
     }
     quantityInput.max = String(maximumIssue);
     const quantity = Number(quantityInput.value) || 0;
-    issueButton.disabled = quantity <= 0 || quantity > maximumIssue;
+    issueButton.disabled = quantity <= 0
+      || quantity > maximumIssue
+      || verifiedRecipientRequestId !== selectedRequest.id;
     if (assetCodeButton) {
       assetCodeButton.disabled = !['ICS', 'PAR'].includes(documentType)
-        || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > maximumIssue;
+        || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > maximumIssue
+        || verifiedRecipientRequestId !== selectedRequest.id;
     }
     if (header) {
       header.querySelector('span').textContent = 'Approved · Ready to issue';
@@ -181,8 +216,8 @@ window.IMS.pageFeatures.push(() => {
     updatePreview(true);
   }
 
-  function getSelectedAssetCodeRecord() {
-    if (!selectedRequest || !selectedItem) return null;
+  function getSelectedAssetCodeRecord(requestingEmployee) {
+    if (!selectedRequest || !selectedItem || !requestingEmployee) return null;
     const documentType = getIssueDocumentType(selectedItem);
     if (!['ICS', 'PAR'].includes(documentType)) return null;
     const details = selectedRequest.classificationDetails || {};
@@ -209,15 +244,28 @@ window.IMS.pageFeatures.push(() => {
       iarDate: details.iarDate || '',
       fundCluster: details.fundCluster || '',
       issuedOn: form.querySelector('#issueDate').value,
-      issuanceReference: selectedRequest.id
+      materialRequisition: selectedRequest.id,
+      requestingEmployee
     };
   }
 
   async function printSelectedAssetCode() {
-    const asset = getSelectedAssetCodeRecord();
-    if (!asset) {
+    const request = selectedRequest;
+    const item = selectedItem;
+    if (!request || !item) {
       showToast('Select an approved Fixed Asset or Semi-expendable request to print its code.');
       return;
+    }
+    const requestingEndUser = await window.IMS.accounts.findRequestingEndUser(request);
+    if (!requestingEndUser?.name) {
+      throw new Error('The end user for this request could not be verified.');
+    }
+    if (selectedRequest?.id !== request.id || selectedItem?.id !== item.id) {
+      throw new Error('The selected request changed before the QR code could be created. Try again.');
+    }
+    const asset = getSelectedAssetCodeRecord(requestingEndUser.name);
+    if (!asset) {
+      throw new Error('Select an approved Fixed Asset or Semi-expendable request to print its code.');
     }
 
     let qrUrl = '';
@@ -654,14 +702,19 @@ window.IMS.pageFeatures.push(() => {
         stopWithMessage('Enter a valid issue quantity before printing the Requisition and Issue Slip.');
         return;
       }
-      const requesterById = request.requesterId
-        ? await window.IMS.accounts.findAccountById(request.requesterId)
-        : null;
-      requestingAccount = requesterById?.role === 'end-user'
-        ? requesterById
-        : await window.IMS.accounts.findEndUserByName(request.recipient, request.office);
-      requestedBy = requestingAccount?.name || request.recipient || requesterById?.name || '—';
-      const requesterIsOfficeHead = requestingAccount?.title && /\bhead\b/i.test(requestingAccount.title);
+      issueDate = form.querySelector('#issueDate').value;
+      reference = request.id;
+    }
+
+    requestingAccount = await window.IMS.accounts.findRequestingEndUser(request);
+    if (!requestingAccount?.name) {
+      stopWithMessage('The end user for this request could not be verified.');
+      return;
+    }
+    requestedBy = requestingAccount.name;
+
+    if (type !== 'receipt') {
+      const requesterIsOfficeHead = requestingAccount.title && /\bhead\b/i.test(requestingAccount.title);
       approvedBy = requesterIsOfficeHead
         ? requestedBy
         : request.reviewedBy || 'Supply Office Head';
@@ -673,8 +726,6 @@ window.IMS.pageFeatures.push(() => {
       issuingOfficer = window.IMS.currentUser?.role === 'staff'
         ? window.IMS.currentUser
         : supplyOfficeHead;
-      issueDate = form.querySelector('#issueDate').value;
-      reference = request.id;
     }
 
     if (type === 'form' || type === 'ris') {
@@ -742,7 +793,7 @@ window.IMS.pageFeatures.push(() => {
       ['Request reference', request.id],
       ['Date', formatDocumentDate(issueDate)],
       ['Requesting office', request.office],
-      ['Recipient', request.recipient],
+      ['Recipient', requestedBy],
       ['Employee ID', request.employeeId || issuance.recipientEmployeeId || '—'],
       ['Approved by', request.reviewedBy || 'Supply Office'],
       ['Released by', issuance.handledBy || form.querySelector('#issueHandler').value]
@@ -781,7 +832,7 @@ window.IMS.pageFeatures.push(() => {
     const signatures = document.createElement('section');
     signatures.className = 'ims-print-signatures';
     const signatories = [
-      ['Received by', request.recipient, 'Signature / Date'],
+      ['Received by', requestedBy, 'Signature / Date'],
       ['Released by', issuance.handledBy || form.querySelector('#issueHandler').value, 'Signature / Date'],
       ['Approved by', request.reviewedBy || 'Supply Office', 'Signature / Date']
     ];

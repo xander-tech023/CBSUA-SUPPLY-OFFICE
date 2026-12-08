@@ -21,9 +21,15 @@ document.title = `${pageContent.title} — CBSUA Supply IMS`;
 const breadcrumb = document.querySelector('[data-end-user-breadcrumb]');
 const pageTitle = document.querySelector('[data-end-user-page-title]');
 const pageDescription = document.querySelector('[data-end-user-page-description]');
+const dashboardControls = document.querySelector<HTMLElement>('[data-end-user-dashboard-controls]');
 if (breadcrumb) breadcrumb.textContent = `End User Workspace / ${pageContent.title}`;
 if (pageTitle) pageTitle.textContent = pageContent.title;
 if (pageDescription) pageDescription.textContent = pageContent.description;
+if (dashboardControls) {
+  const isHidden = pageView !== 'dashboard';
+  dashboardControls.hidden = isHidden;
+  dashboardControls.classList.toggle('hidden', isHidden);
+}
 document.querySelectorAll<HTMLElement>('[data-end-user-view-section]').forEach(section => {
   const isActive = section.dataset.endUserViewSection === pageView;
   section.hidden = !isActive;

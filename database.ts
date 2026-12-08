@@ -356,6 +356,13 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
       PRIMARY KEY (sequence_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
+    const [userAvatarColumns] = await pool.execute(
+      "SHOW COLUMNS FROM users LIKE 'avatar_data'"
+    );
+    if (userAvatarColumns.length === 0) {
+      await pool.query('ALTER TABLE users ADD COLUMN avatar_data LONGTEXT NULL AFTER email');
+    }
+
     const [supplierLogoColumns] = await pool.execute(
       "SHOW COLUMNS FROM suppliers LIKE 'logo_data'"
     );
