@@ -48,10 +48,8 @@ export async function apiRequest(path: string, options: RequestInit = {}) {
       );
     }
     if (response.status >= 500 && !contentType.includes('application/json')) {
-      const requestId = response.headers.get('x-vercel-id');
-      const reference = requestId ? ` Reference: ${requestId}.` : '';
       throw new Error(
-        `The server is temporarily unavailable (HTTP ${response.status}). Please wait a moment and try again.${reference}`
+        `The server is temporarily unavailable (HTTP ${response.status}). Please wait a moment and try again.`
       );
     }
     throw new Error(

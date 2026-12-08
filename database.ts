@@ -291,14 +291,10 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
     throw new Error('DB_NAME may contain only letters, numbers, and underscores.');
   }
 
-  if (process.env.VERCEL && (!process.env.DB_HOST
-    || ['localhost', '127.0.0.1', '::1'].includes(process.env.DB_HOST.toLowerCase()))) {
-    throw new Error('Set DB_HOST to the externally reachable managed MySQL hostname for Vercel.');
-  }
   if (process.env.DB_SSL && !['0', '1'].includes(process.env.DB_SSL)) {
     throw new Error('DB_SSL must be set to 1 to enable TLS or 0 to disable it.');
   }
-  const sslEnabled = process.env.DB_SSL === '1' || (Boolean(process.env.VERCEL) && process.env.DB_SSL !== '0');
+  const sslEnabled = process.env.DB_SSL === '1';
   const ssl = sslEnabled
     ? {
       rejectUnauthorized: true,
@@ -314,10 +310,10 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
     ssl
   };
   if (!connectionOptions.user) {
-    throw new Error('Set DB_USER to the configured MySQL account.');
+    throw new Error('Set DB_USER to the configured MariaDB account.');
   }
   if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
-    throw new Error('Set DB_PASSWORD to the MySQL account password; use an empty value only if that account has no password.');
+    throw new Error('Set DB_PASSWORD to the MariaDB account password; use an empty value only if that account has no password.');
   }
   if (bootstrap) {
     const connection = await mysql.createConnection(connectionOptions);
@@ -333,7 +329,7 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
   const hasConfiguredLimit = Boolean(process.env.DB_CONNECTION_LIMIT);
   const connectionLimit = hasConfiguredLimit
     ? Number(process.env.DB_CONNECTION_LIMIT)
-    : (process.env.VERCEL ? 2 : 10);
+    : 10;
   if (!Number.isInteger(connectionLimit) || connectionLimit < 1 || connectionLimit > 20) {
     throw new Error('DB_CONNECTION_LIMIT must be a whole number between 1 and 20.');
   }

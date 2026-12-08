@@ -477,7 +477,7 @@ window.IMS.pageFeatures.push(() => {
 
   async function printInventoryTemplate({
     type, request, item, quantity, issueDate, reference,
-    requestedBy, requestingAccount, supplyOfficeHead
+    requestedBy, requestingAccount, issuingOfficer
   }, printWindow) {
     const templateUrls = {
       ICS: inventoryCustodianSlipUrl,
@@ -541,8 +541,8 @@ window.IMS.pageFeatures.push(() => {
         drawLinedValue(requestedBy, 58.62, 168.65, 235, 8, true);
         drawLinedValue(requesterPosition, 58.62, 131.83, 235, 8, true);
         drawLinedValue(formattedDate(issueDate), 95.42, 95.03, 203, 8, true);
-        drawLinedValue(supplyOfficeHead.name, 305.3, 168.65, 238, 8, true);
-        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 131.83, 238, 8, true);
+        drawLinedValue(issuingOfficer.name, 305.3, 168.65, 238, 8, true);
+        drawLinedValue(issuingOfficer.title || 'Supply Office', 305.3, 131.83, 238, 8, true);
         drawLinedValue(formattedDate(issueDate), 342.1, 95.03, 202, 8, true);
       } else {
         const amountValue = details.amount ?? details.estimatedAmount;
@@ -577,8 +577,8 @@ window.IMS.pageFeatures.push(() => {
         drawLinedValue(requestedBy, 58.62, 283.27, 235, 8, true);
         drawLinedValue(requesterPosition, 58.62, 246.45, 235, 8, true);
         drawLinedValue(formattedDate(issueDate), 95.42, 209.65, 203, 8, true);
-        drawLinedValue(supplyOfficeHead.name, 305.3, 283.27, 238, 8, true);
-        drawLinedValue(supplyOfficeHead.title || 'Supply Office', 305.3, 246.45, 238, 8, true);
+        drawLinedValue(issuingOfficer.name, 305.3, 283.27, 238, 8, true);
+        drawLinedValue(issuingOfficer.title || 'Supply Office', 305.3, 246.45, 238, 8, true);
         drawLinedValue(formattedDate(issueDate), 342.1, 209.65, 202, 8, true);
       }
 
@@ -629,6 +629,7 @@ window.IMS.pageFeatures.push(() => {
     let requestedBy = '';
     let approvedBy = '';
     let supplyOfficeHead = null;
+    let issuingOfficer = null;
     if (type === 'receipt') {
       issuance = lastIssuance;
       request = issuance && getLocalRecords('requests').find(entry => entry.id === issuance.requestId);
@@ -669,6 +670,9 @@ window.IMS.pageFeatures.push(() => {
         stopWithMessage('The Head of Supply Office account is not configured.');
         return;
       }
+      issuingOfficer = window.IMS.currentUser?.role === 'staff'
+        ? window.IMS.currentUser
+        : supplyOfficeHead;
       issueDate = form.querySelector('#issueDate').value;
       reference = request.id;
     }
@@ -707,7 +711,7 @@ window.IMS.pageFeatures.push(() => {
           reference,
           requestedBy,
           requestingAccount,
-          supplyOfficeHead
+          issuingOfficer
         }, printWindow);
       }
       return;

@@ -85,15 +85,12 @@
               <div id="notificationList" class="max-h-96 overflow-y-auto" aria-live="polite"></div>
             </section>
           </div>
-          <button class="p-2 border border-cbsua-border rounded-lg hover:bg-gray-50" id="themeToggle"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <div class="flex items-center gap-3">
-            <div class="w-8 h-8 rounded-full bg-cbsua-primary text-white flex items-center justify-center text-sm font-semibold">
+          <button type="button" class="p-2 border border-cbsua-border rounded-lg hover:bg-gray-50" id="themeToggle" aria-label="Change appearance"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current stroke-[1.8]" aria-hidden="true"><path d="M20 14.5A7.5 7.5 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="relative">
+            <button type="button" class="grid h-10 w-10 place-items-center rounded-full bg-cbsua-primary text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cbsua-primary focus-visible:ring-offset-2" data-profile-avatar data-open-profile aria-label="Open profile" aria-haspopup="dialog" aria-controls="profileDropdown" aria-expanded="false">
               RR
-            </div>
-            <div class="hidden sm:block">
-              <p class="text-sm font-medium">RENJENE DS. RIVERA</p>
-              <p class="text-xs text-cbsua-muted">Supply Officer</p>
-            </div>
+            </button>
+            <section id="profileDropdown" class="hidden absolute right-0 top-full z-50 mt-2 max-h-[80vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-cbsua-border bg-white p-5 text-left text-gray-900 shadow-xl dark:bg-gray-800 dark:text-gray-100" role="dialog" aria-label="Account profile" tabindex="-1" hidden></section>
           </div>
         </div>
       </div>
@@ -147,7 +144,7 @@
               <p class="text-xs text-cbsua-muted">Transaction counts · 10–16 October 2026</p>
             </div>
             <div class="flex items-center gap-3">
-              <button type="button" id="exportDailyReport" class="rounded-lg border border-cbsua-border px-3 py-2 text-sm font-medium hover:bg-gray-50">Export Daily Report</button>
+              <button type="button" id="exportDailyReport" class="rounded-lg border border-cbsua-border px-3 py-2 text-sm font-medium hover:bg-gray-50" hidden>Export Daily Report</button>
               <a href="#transactions" class="text-cbsua-primary text-sm hover:underline">View history →</a>
             </div>
           </div>

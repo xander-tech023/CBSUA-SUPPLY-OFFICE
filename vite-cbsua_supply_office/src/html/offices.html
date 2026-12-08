@@ -415,7 +415,7 @@
       grid.innerHTML = visible.map(([name, type, officeId]) => {
         const initials = name.split(/[\s/]+/).filter(Boolean).slice(0, 2).map(word => word[0]).join("").replace(/[^A-Z]/gi, "").toUpperCase();
         const label = type.charAt(0).toUpperCase() + type.slice(1);
-        const allocationAction = ["admin", "staff"].includes(window.IMS?.currentUser?.role || "")
+        const allocationAction = window.IMS?.currentUser?.role === "admin"
           ? `<button type="button" class="office-quota-manage text-cbsua-primary font-medium hover:underline" data-office="${name}" data-office-id="${officeId}">Set item request limits</button>`
           : "";
         return `
@@ -532,7 +532,7 @@
     }
 
     function openOfficeQuota(officeName, officeId) {
-      if (!["admin", "staff"].includes(window.IMS?.currentUser?.role || "")) return;
+      if (window.IMS?.currentUser?.role !== "admin") return;
       quotaItems = [...window.IMS.getLocalRecords("items")].sort((first, second) =>
         (first.category || "Uncategorized").localeCompare(second.category || "Uncategorized")
         || first.name.localeCompare(second.name));

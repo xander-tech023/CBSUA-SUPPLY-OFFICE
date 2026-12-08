@@ -164,7 +164,7 @@
                 <td class="py-3">Toner cartridge (ITM-004)<br /><span class="text-cbsua-muted text-xs">2 cartridges</span></td>
                 <td class="py-3">R. Rivera</td>
                 <td class="py-3"><span class="badge bg-amber-100 text-amber-700">Pending</span></td>
-                <td class="py-3"><a href="#" class="text-cbsua-primary hover:underline">Review →</a></td>
+                <td class="py-3"><span class="text-cbsua-muted">Awaiting administrator review</span></td>
               </tr>
               <tr class="border-b border-cbsua-border/50 hover:bg-gray-50 dark:hover:bg-gray-700">
                 <td class="py-3">
@@ -175,7 +175,7 @@
                 <td class="py-3">Ethyl alcohol (ITM-005)<br /><span class="text-cbsua-muted text-xs">8 bottles</span></td>
                 <td class="py-3">R. Rivera</td>
                 <td class="py-3"><span class="badge bg-amber-100 text-amber-700">Pending</span></td>
-                <td class="py-3"><a href="#" class="text-cbsua-primary hover:underline">Review →</a></td>
+                <td class="py-3"><span class="text-cbsua-muted">Awaiting administrator review</span></td>
               </tr>
               <tr class="border-b border-cbsua-border/50 hover:bg-gray-50 dark:hover:bg-gray-700">
                 <td class="py-3">
@@ -197,7 +197,7 @@
                 <td class="py-3">Bond paper, A4 (ITM-001)<br /><span class="text-cbsua-muted text-xs">20 reams</span></td>
                 <td class="py-3">R. Rivera</td>
                 <td class="py-3"><span class="badge bg-amber-100 text-amber-700">Pending</span></td>
-                <td class="py-3"><a href="#" class="text-cbsua-primary hover:underline">Review →</a></td>
+                <td class="py-3"><span class="text-cbsua-muted">Awaiting administrator review</span></td>
               </tr>
             </tbody>
           </table>
@@ -313,15 +313,25 @@
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestIcsSupplier">Supplier</label>
-                <input id="requestIcsSupplier" type="text" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+                <select id="requestIcsSupplier" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5">
+                  <option value="">Choose a supplier</option>
+                </select>
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestIcsDeliveryReceiptDate">DR Date</label>
                 <input id="requestIcsDeliveryReceiptDate" type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
               </div>
               <div>
+                <label class="mb-2 block font-medium" for="requestIcsPurchaseOrderNumber">P.O. Number</label>
+                <input id="requestIcsPurchaseOrderNumber" type="text" maxlength="80" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+              </div>
+              <div>
                 <label class="mb-2 block font-medium" for="requestIcsPurchaseOrderDate">P.O. Date</label>
                 <input id="requestIcsPurchaseOrderDate" type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+              </div>
+              <div>
+                <label class="mb-2 block font-medium" for="requestIcsIarNumber">IAR Number</label>
+                <input id="requestIcsIarNumber" type="text" maxlength="80" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestIcsIarDate">IAR Date</label>
@@ -341,7 +351,8 @@
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="mb-2 block font-medium" for="requestParPropertyNumber">Property Number</label>
-                <input id="requestParPropertyNumber" type="text" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+                <input id="requestParPropertyNumber" type="text" maxlength="80" placeholder="PAR-2026-12-001" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+                <p class="mt-1 text-xs text-cbsua-muted">Suggested format: PAR-2026-12-001</p>
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestParDateAcquired">Date Acquired</label>
@@ -353,7 +364,9 @@
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestParSupplier">Supplier</label>
-                <input id="requestParSupplier" type="text" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
+                <select id="requestParSupplier" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5">
+                  <option value="">Choose a supplier</option>
+                </select>
               </div>
             </div>
           </div>

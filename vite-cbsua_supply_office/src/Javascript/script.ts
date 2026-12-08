@@ -226,6 +226,28 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     });
   }
+  function refreshRequestSupplierOptions() {
+    const suppliers = getLocalRecords('suppliers');
+    ['#requestIcsSupplier', '#requestParSupplier'].forEach(selector => {
+      const supplierSelect = pageModal?.querySelector(selector);
+      if (!supplierSelect) return;
+      const previousValue = supplierSelect.value;
+      supplierSelect.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = suppliers.length ? 'Choose a supplier' : 'No active suppliers available';
+      supplierSelect.append(placeholder);
+      suppliers.forEach(supplier => {
+        const option = document.createElement('option');
+        option.value = supplier.id;
+        option.textContent = supplier.name;
+        supplierSelect.append(option);
+      });
+      if (suppliers.some(supplier => supplier.id === previousValue)) {
+        supplierSelect.value = previousValue;
+      }
+    });
+  }
   function selectRequestClassification(classificationKey) {
     const form = pageModal?.querySelector('#requestForm');
     const classification = requestClassifications[classificationKey];
@@ -248,9 +270,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!active) field.value = '';
       });
     });
+    if (classificationKey === 'semi-expendable') {
+      refreshRequestSupplierOptions();
+      if (!form.dataset.editingRequest) {
+        const today = new Date();
+        today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+        const todayValue = today.toISOString().slice(0, 10);
+        [
+          '#requestIcsDeliveryReceiptDate',
+          '#requestIcsPurchaseOrderDate',
+          '#requestIcsIarDate'
+        ].forEach(selector => {
+          const dateField = form.querySelector(selector);
+          if (!dateField.value) dateField.value = todayValue;
+        });
+      }
+    }
+    if (classificationKey === 'fixed-asset') refreshRequestSupplierOptions();
     form.hidden = false;
     form.querySelector('#requestItem')?.focus();
   }
+  window.addEventListener('ims:records-updated', refreshRequestSupplierOptions);
   function openModal(opener) {
     if (!pageModal) return;
     modalOpener = opener || document.activeElement;
@@ -265,12 +305,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const today = new Date();
         today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
         requestForm.querySelector('#requestDate').value = today.toISOString().slice(0, 10);
+        const requestRecipient = requestForm.querySelector('#requestRecipient');
+        const requestEmployeeId = requestForm.querySelector('#requestEmployeeId');
+        requestRecipient.value = currentUser.name || currentUser.username;
+        requestEmployeeId.value = currentUser.employeeId || '';
+        requestRecipient.readOnly = currentUser.role === 'end-user';
+        requestEmployeeId.readOnly = currentUser.role === 'end-user' && Boolean(currentUser.employeeId);
         if (currentUser.role === 'end-user') {
           requestForm.querySelector('#requestOffice').value = currentUser.office || '';
-          requestForm.querySelector('#requestRecipient').value = currentUser.name || currentUser.username;
-          requestForm.querySelector('#requestEmployeeId').value = currentUser.employeeId || '';
-          requestForm.querySelector('#requestRecipient').readOnly = true;
-          requestForm.querySelector('#requestEmployeeId').readOnly = Boolean(currentUser.employeeId);
         }
         const officeOverride = new URLSearchParams(location.search).get('office');
         if (officeOverride && currentUser.role !== 'end-user') {
@@ -469,8 +511,46 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
     sidebar.id = 'sidebar';
-    sidebar.classList.add('fixed', 'left-0', 'top-0', 'z-40', 'h-screen', 'w-64', 'flex', 'flex-col', 'overflow-hidden', 'bg-cbsua-dark', 'p-4', 'text-white', 'transition-transform', '-translate-x-full', 'lg:translate-x-0');
+    sidebar.classList.remove('overflow-hidden');
+    sidebar.classList.add('fixed', 'left-0', 'top-0', 'z-40', 'h-screen', 'w-64', 'flex', 'flex-col', 'overflow-visible', 'bg-cbsua-dark', 'p-4', 'text-white', 'transition-transform', '-translate-x-full', 'lg:translate-x-0');
     sidebar.setAttribute('aria-label', 'Workspace navigation');
+    sidebar.querySelector('[data-open-settings]')?.parentElement?.remove();
+    const oldProfileAvatar = document.querySelector('[data-profile-avatar]');
+    const oldProfileContainer = oldProfileAvatar?.parentElement;
+    const profileDropdown = document.getElementById('profileDropdown') || createElement('section');
+    profileDropdown.id = 'profileDropdown';
+    profileDropdown.className = 'hidden absolute bottom-full left-0 z-[60] mb-2 max-h-[min(80vh,42rem)] w-full max-w-full overflow-y-auto rounded-xl border border-cbsua-border bg-white p-3 text-left text-gray-900 shadow-xl dark:bg-gray-800 dark:text-gray-100';
+    setAttributes(profileDropdown, { role: 'dialog', 'aria-label': 'Profile menu', tabindex: '-1' });
+    profileDropdown.hidden = true;
+    oldProfileAvatar?.remove();
+    if (oldProfileContainer && oldProfileContainer !== sidebar) oldProfileContainer.remove();
+    const profileFooter = createElement('div', 'relative mt-auto shrink-0 border-t border-white/10 pt-3');
+    const profileButton = createElement('button', 'flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70');
+    profileButton.type = 'button';
+    profileButton.dataset.profileAvatar = '';
+    profileButton.dataset.openProfile = '';
+    setAttributes(profileButton, {
+      'aria-label': 'Open profile',
+      'aria-haspopup': 'dialog',
+      'aria-controls': 'profileDropdown',
+      'aria-expanded': 'false'
+    });
+    const initials = createElement('span', 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cbsua-primary text-sm font-semibold text-white');
+    initials.dataset.profileInitials = '';
+    initials.textContent = currentUser.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    const identity = createElement('span', 'min-w-0 flex-1');
+    const identityName = createElement('span', 'block truncate text-sm font-medium', currentUser.name);
+    identityName.dataset.profileName = '';
+    const identityEmail = createElement('span', 'block truncate text-xs text-white/65', currentUser.email || currentUser.role);
+    identityEmail.dataset.profileEmail = '';
+    identity.append(
+      identityName,
+      identityEmail
+    );
+    const chevron = createElement('span', 'text-white/70', '⌃');
+    profileButton.append(initials, identity, chevron);
+    profileFooter.append(profileDropdown, profileButton);
+    sidebar.append(profileFooter);
     const header = main.querySelector('.mb-8');
     const profile = header?.querySelector('[class*="sm:block"]');
     if (profile) {
@@ -484,7 +564,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelectorAll('input[readonly]').forEach(input => {
       if (/RENJENE|RIVERA|SUPPLY OFFICER/i.test(input.value)) input.value = `${currentUser.name} — ${currentUser.title}`;
     });
-    main.classList.remove('ml-64', 'lg:ml-64');
+    main.classList.remove('ml-64', 'lg:ml-64', 'lg:pt-6', 'lg:pt-20');
     main.classList.add('min-w-0', 'ml-0', 'lg:ml-64', 'pt-16', 'lg:pt-6');
     const menuButton = createElement('button', 'ims-menu-toggle fixed left-3 top-3 z-[80] grid h-11 w-11 place-items-center rounded-lg border border-gray-300 bg-white text-xl text-cbsua-dark shadow lg:hidden dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100');
     menuButton.type = 'button';
@@ -519,10 +599,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     return overlay;
   }
   const dialog = buildDialogs(), dialogTitle = dialog.querySelector('#ims-dialog-title');
+  const dialogPanel = dialog.querySelector('[role="dialog"]');
   const dialogDescription = dialog.querySelector('#ims-dialog-description'), dialogContent = dialog.querySelector('.ims-dialog-content');
   const dialogActions = dialog.querySelector('.ims-settings-actions');
   let dialogOpener = null;
   let confirmationAction = null;
+  function setDialogWide(isWide) {
+    dialogPanel.classList.toggle('max-w-xl', !isWide);
+    dialogPanel.classList.toggle('max-w-5xl', isWide);
+    dialogPanel.classList.toggle('max-h-[88vh]', !isWide);
+    dialogPanel.classList.toggle('max-h-[92vh]', isWide);
+  }
   function closeDialog() {
     dialog.hidden = true;
     dialog.classList.add('hidden');
@@ -530,6 +617,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     dialogContent.replaceChildren();
     dialogActions.replaceChildren();
     confirmationAction = null;
+    setDialogWide(false);
     if (dialogOpener?.isConnected) dialogOpener.focus();
     dialogOpener = null;
   }
@@ -563,7 +651,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         details.append(group);
       });
-      dialogContent.replaceChildren(details);
+      const noteCard = createElement('section', 'rounded-xl border border-cbsua-border bg-white p-4 dark:bg-gray-800');
+      const noteLabel = createElement('label', 'mb-2 block font-medium text-gray-900 dark:text-gray-100', 'Note');
+      noteLabel.htmlFor = 'confirmationReviewNote';
+      const noteInput = createElement('textarea', 'w-full rounded-lg border border-cbsua-border bg-white px-3 py-2 text-gray-900 dark:bg-gray-900 dark:text-gray-100');
+      noteInput.id = 'confirmationReviewNote';
+      noteInput.dataset.reviewNote = '';
+      noteInput.rows = 3;
+      noteInput.maxLength = 2000;
+      noteInput.placeholder = 'Add a note about this decision (optional)';
+      noteCard.append(noteLabel, noteInput);
+      dialogContent.replaceChildren(details, noteCard);
     } else if (showPrompt) {
       const prompt = createElement('div', 'mx-auto grid h-12 w-12 place-items-center rounded-full bg-cbsua-light text-xl font-bold text-cbsua-primary', danger ? '!' : '?');
       dialogContent.replaceChildren(prompt);
@@ -594,12 +692,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       first.focus();
     }
   }
-  function openSettings() {
-    dialogTitle.textContent = 'Settings';
-    dialogDescription.textContent = 'Update your account and manage workspace preferences.';
-    dialogContent.replaceChildren();
+  function closeProfileDropdown(restoreFocus = false) {
+    const dropdown = document.getElementById('profileDropdown');
+    const avatar = document.querySelector('[data-profile-avatar]');
+    if (!dropdown || !avatar) return;
+    dropdown.hidden = true;
+    dropdown.classList.add('hidden');
+    avatar.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) avatar.focus();
+  }
+
+  function renderProfileAccount(content) {
     const accountHeading = createElement('h3', 'text-base font-semibold text-gray-900 dark:text-gray-100', 'Account information');
-    const accountForm = createElement('form', 'space-y-3 rounded-lg border border-gray-200 p-3 dark:border-gray-700');
+    const accountForm = createElement('form', 'grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4 dark:border-gray-700 sm:grid-cols-2');
+    accountForm.dataset.profileForm = '';
     accountForm.noValidate = true;
     const addAccountInput = (form, labelText, id, type, value, options = {}) => {
       const wrapper = createElement('div');
@@ -630,18 +736,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     addAccountInput(accountForm, 'Username', 'ims-account-username', 'text', currentUser.username, {
       maxLength: 30, minLength: 4, pattern: '[A-Za-z0-9._-]+', autocomplete: 'username'
     });
+    const employeeIdLabel = currentUser.role === 'end-user'
+      ? 'Employee ID'
+      : 'Employee ID (optional)';
+    addAccountInput(accountForm, employeeIdLabel, 'ims-account-employee-id', 'text', currentUser.employeeId, {
+      required: currentUser.role === 'end-user',
+      maxLength: 24, minLength: 3, pattern: '[A-Za-z0-9-]+', autocomplete: 'off'
+    });
     if (['admin', 'staff'].includes(currentUser.role)) {
-      addAccountInput(accountForm, 'Employee ID (optional)', 'ims-account-employee-id', 'text', currentUser.employeeId, {
-        required: false, maxLength: 24, minLength: 3, pattern: '[A-Za-z0-9-]+', autocomplete: 'off'
-      });
       addAccountInput(accountForm, 'Position', 'ims-account-position', 'text', currentUser.title, {
         maxLength: 100, minLength: 2, autocomplete: 'organization-title'
       });
     }
     const accountFeedback = createElement('p', 'text-xs text-cbsua-muted');
+    accountFeedback.classList.add('sm:col-span-2');
     accountFeedback.setAttribute('aria-live', 'polite');
     const saveProfile = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Save account details');
     saveProfile.type = 'submit';
+    saveProfile.classList.add('sm:col-span-2', 'justify-self-end');
     accountForm.append(accountFeedback, saveProfile);
     accountForm.addEventListener('submit', async event => {
       event.preventDefault();
@@ -653,11 +765,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           middleName: accountForm.querySelector('#ims-account-middle-name').value.trim(),
           surname: accountForm.querySelector('#ims-account-surname').value.trim(),
           username: accountForm.querySelector('#ims-account-username').value.trim(),
+          employeeId: accountForm.querySelector('#ims-account-employee-id').value.trim(),
           ...(['admin', 'staff'].includes(currentUser.role) ? {
-            employeeId: accountForm.querySelector('#ims-account-employee-id').value.trim(),
             position: accountForm.querySelector('#ims-account-position').value.trim()
           } : {})
         });
+        currentUser = user;
+        window.IMS.currentUser = user;
+        window.dispatchEvent(new CustomEvent('ims:current-user-ready', { detail: user }));
         accountFeedback.className = 'text-xs text-green-700';
         accountFeedback.textContent = 'Your account details were saved.';
         accountForm.querySelector('#ims-account-username').value = user.username;
@@ -673,17 +788,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       'text-sm text-cbsua-muted',
       ['admin', 'staff'].includes(currentUser.role)
         ? 'Edit your own name, username, employee ID, and position. Your role and office assignment are managed by an administrator.'
-        : 'Edit your own name and username.'
+        : 'Edit your own name, username, and employee ID. Your office assignment is managed by the Supply Office.'
     );
-    dialogContent.append(accountHeading, accountDescription, accountForm);
+    content.append(accountHeading, accountDescription, accountForm);
 
     const passwordHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Change password');
-    const passwordForm = createElement('form', 'space-y-3');
+    const passwordForm = createElement('form', 'grid grid-cols-1 gap-4 sm:grid-cols-2');
+    passwordForm.dataset.profileForm = '';
     passwordForm.noValidate = true;
     const currentPassword = addAccountInput(passwordForm, 'Current password', 'ims-settings-current-password', 'password', '', {
       maxLength: 64, autocomplete: 'current-password'
     });
     const passwordFeedback = createElement('p', 'text-xs text-cbsua-muted');
+    passwordFeedback.classList.add('sm:col-span-2');
     passwordFeedback.setAttribute('aria-live', 'polite');
     passwordFeedback.textContent = 'Enter your current password to confirm this change.';
     const newPassword = addAccountInput(passwordForm, 'New password', 'ims-settings-new-password', 'password', '', {
@@ -694,6 +811,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const savePassword = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700', 'Change password');
     savePassword.type = 'submit';
+    savePassword.classList.add('sm:col-span-2', 'justify-self-end');
     passwordForm.append(passwordFeedback, savePassword);
     newPassword.addEventListener('input', () => {
       if (confirmPassword.value) {
@@ -710,17 +828,212 @@ document.addEventListener('DOMContentLoaded', async () => {
       try {
         await window.IMS.accounts.changePasswordFromSettings(currentPassword.value, newPassword.value);
         passwordFeedback.className = 'text-xs text-green-700';
-        passwordFeedback.textContent = 'Password changed. Sign in again with your new password.';
-        showToast('Password changed. Please sign in again with your new password.');
-        window.setTimeout(() => window.location.assign('index.html'), 1200);
+        passwordFeedback.textContent = 'Password changed. Other active sessions have been signed out.';
+        currentPassword.value = '';
+        newPassword.value = '';
+        confirmPassword.value = '';
+        showToast('Password changed successfully.');
       } catch (error) {
-        savePassword.disabled = false;
         passwordFeedback.className = 'text-xs text-red-600';
         passwordFeedback.textContent = error.message || 'The password could not be changed.';
+      } finally {
+        savePassword.disabled = false;
       }
     });
-    dialogContent.append(passwordHeading, passwordForm);
+    content.append(passwordHeading, passwordForm);
+  }
 
+  function renderProfileSettings(content) {
+    const settingsGrid = createElement('div', 'grid grid-cols-1 gap-5 sm:grid-cols-3');
+    const addSetting = (labelText, id, options) => {
+      const wrapper = createElement('div', 'space-y-1');
+      const label = createElement('label', 'font-semibold text-gray-900 dark:text-gray-100', labelText);
+      label.htmlFor = id;
+      const select = createElement('select', 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100');
+      select.id = id;
+      options.forEach(([value, text]) => {
+        const option = createElement('option', '', text);
+        option.value = value;
+        select.append(option);
+      });
+      wrapper.append(label, select);
+      settingsGrid.append(wrapper);
+    };
+    addSetting('Appearance', 'ims-theme', [['system', 'Use device setting'], ['light', 'Light'], ['dark', 'Dark']]);
+    addSetting('Text size', 'ims-text-size', [['normal', 'Standard'], ['large', 'Large']]);
+    addSetting('Motion', 'ims-motion', [['normal', 'Standard'], ['reduced', 'Reduced']]);
+    const description = createElement('p', 'text-sm text-cbsua-muted sm:col-span-3', 'Appearance preferences apply across workspace pages on this device.');
+    settingsGrid.append(description);
+    const actions = createElement('div', 'flex justify-end gap-2 pt-2 sm:col-span-3');
+    const resetButton = createElement('button', 'rounded-lg border border-gray-300 px-4 py-2 text-gray-900 dark:border-gray-600 dark:text-gray-100', 'Reset');
+    resetButton.type = 'button';
+    resetButton.dataset.profileSettingsReset = '';
+    const saveButton = createElement('button', 'rounded-lg bg-cbsua-primary px-4 py-2 text-white', 'Save settings');
+    saveButton.type = 'button';
+    saveButton.dataset.profileSettingsSave = '';
+    actions.append(resetButton, saveButton);
+    settingsGrid.append(actions);
+    content.append(settingsGrid);
+    settingsGrid.querySelector('#ims-theme').value = preferences.theme || 'system';
+    settingsGrid.querySelector('#ims-text-size').value = preferences.textSize || 'normal';
+    settingsGrid.querySelector('#ims-motion').value = preferences.motion || 'normal';
+  }
+
+  function renderProfileHelp(content) {
+    if (currentUser.role === 'end-user') {
+      const guide = createElement('section', 'rounded-xl border border-cbsua-border bg-cbsua-pale p-4');
+      guide.append(
+        createElement('h3', 'text-base font-semibold text-gray-900 dark:text-gray-100', 'First-time user guide'),
+        createElement('p', 'mt-1 text-sm', 'Follow these steps to submit and track a supply request.')
+      );
+      const steps = document.createElement('ol');
+      steps.className = 'mt-3 list-decimal space-y-2 pl-5 text-sm';
+      [
+        'Review Available items and choose an item that is in stock.',
+        'Select + New stock request, then choose Consumable, Semi-expendable, or Fixed Asset to open the matching request form.',
+        'Confirm the item, enter the quantity and purpose, and check your employee ID. Your name and office are filled from your account.',
+        'Submit the request. Follow its status in My request history or Request updates.',
+        'You can cancel a request while it is Pending. Contact the Supply Office if a request that has already been reviewed needs a change.'
+      ].forEach(text => steps.append(createElement('li', '', text)));
+      guide.append(steps);
+      content.append(guide);
+    }
+
+    const faqSection = createElement('section', 'grid grid-cols-1 gap-3 lg:grid-cols-2');
+    const faqHeading = createElement('h3', 'text-base font-semibold text-gray-900 dark:text-gray-100 lg:col-span-2', 'Frequently Asked Questions (FAQ)');
+    faqSection.append(faqHeading);
+    const faqItems = [
+      ['Which supply classification should I choose?', 'Choose the classification that matches the requested item. Consumable requests use the RIS form, Semi-expendable requests use ICS, and Fixed Asset requests use PAR. Ask the Supply Office if you are unsure.'],
+      ['What do the request statuses mean?', 'Pending means the Supply Office has not reviewed it yet. Approved means it can proceed to issue. Issued means the supply issue was recorded. Rejected means it was not approved; Cancelled means the requester cancelled it while pending.'],
+      ['Can I change or cancel a request?', 'A Pending request can be cancelled from My request history. If the Supply Office has already reviewed it, contact the Supply Office for help.'],
+      ['Where can I see request updates?', 'Use Request updates near the top of your dashboard and My request history to check the latest status and remarks.'],
+      ['Why can I only request some items or quantities?', 'The available-items list shows items with stock. The request form also checks current stock and displays any applicable quantity limit.'],
+      ['Where are my records saved?', 'Records are saved in this browser on this device. Continue using the same browser and avoid clearing its site data if you need to keep access to those records.'],
+      ['Who can help with account access or other issues?', 'Contact the Supply Office in person for account access, password resets, or operational support.']
+    ];
+    faqItems.forEach(([question, answer]) => {
+      const entry = createElement('details', 'rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-700');
+      entry.append(createElement('summary', 'cursor-pointer font-medium text-gray-900 dark:text-gray-100', question));
+      entry.append(createElement('p', 'mt-2 text-sm', answer));
+      faqSection.append(entry);
+    });
+    content.append(faqSection);
+  }
+
+  function renderProfileView(view, animate = true, direction = 'forward') {
+    const dropdown = document.getElementById('profileDropdown');
+    if (!dropdown) return;
+    if (view !== 'home') {
+      openProfileDialog(view);
+      return;
+    }
+
+    const screen = createElement('div', 'space-y-4');
+    const profileSummary = createElement('div', 'border-b border-cbsua-border pb-2');
+    profileSummary.append(
+      createElement('h2', 'text-sm font-semibold text-gray-900 dark:text-gray-100', 'Profile'),
+      createElement('p', 'mt-1 break-all text-sm text-cbsua-muted', currentUser.email || currentUser.username)
+    );
+    const menu = createElement('div', 'space-y-0.5');
+    const addMenuItem = (label, destination, iconPath, className = '') => {
+      const button = createElement('button', `flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-gray-900 hover:bg-gray-100 dark:text-gray-100 dark:hover:bg-gray-700 ${className}`);
+      button.type = 'button';
+      button.dataset.profileView = destination;
+      button.append(
+        createIcon(iconPath, 'h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.8]'),
+        createElement('span', 'min-w-0 flex-1 truncate', label)
+      );
+      menu.append(button);
+    };
+    addMenuItem('Account Information', 'account', 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0');
+    addMenuItem('Settings', 'settings', 'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7Zm0-5v2m0 13v2m8.5-8.5h-2m-13 0h-2m14.01-6.01-1.42 1.42m-9.18 9.18-1.42 1.42m12.02 0-1.42-1.42m-9.18-9.18L6.49 5.99');
+    menu.append(createElement('div', 'my-1 border-t border-cbsua-border'));
+    addMenuItem('Help', 'help', 'M9.75 9.25A2.5 2.5 0 0 1 12 7a2.5 2.5 0 0 1 2.5 2.5c0 1.7-1.5 2.2-2.1 3.1-.2.3-.4.6-.4 1.4M12 17.5h.01M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17Z');
+    menu.append(createElement('div', 'my-1 border-t border-cbsua-border'));
+    addMenuItem('Sign out', 'signout', 'M15 7.5V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-2.5M14 12h6m0 0-2.5-2.5M20 12l-2.5 2.5', 'text-red-600 dark:text-red-400');
+    screen.append(profileSummary, menu);
+    dropdown.replaceChildren(screen);
+    dropdown.setAttribute('aria-label', 'Profile menu');
+    if (animate && preferences.motion !== 'reduced' && typeof screen.animate === 'function') {
+      const offset = direction === 'back' ? '-18px' : '18px';
+      screen.animate(
+        [{ opacity: 0, transform: `translateX(${offset})` }, { opacity: 1, transform: 'translateX(0)' }],
+        { duration: 180, easing: 'ease-out' }
+      );
+    }
+    dropdown.querySelector('[data-profile-view]')?.focus();
+  }
+
+  function openProfileDialog(view) {
+    const titles = {
+      account: 'Account Information',
+      settings: 'Settings',
+      help: 'Help',
+      signout: 'Sign out'
+    };
+    const title = titles[view] || 'Profile';
+    const avatar = document.querySelector('[data-profile-avatar]');
+    if (!avatar) return;
+    closeProfileDropdown();
+    dialogOpener = avatar;
+    dialogTitle.textContent = title;
+    dialogDescription.textContent = view === 'account'
+      ? 'View and update your account details or change your password.'
+      : view === 'settings'
+        ? 'Manage workspace appearance preferences.'
+        : view === 'help'
+          ? 'Guides and answers for using the Supply Office workspace.'
+          : 'Confirm that you want to end your current session.';
+    dialogContent.replaceChildren();
+    dialogContent.className = 'ims-dialog-content mt-4 space-y-4 text-sm text-gray-600 dark:text-gray-300';
+    dialogActions.replaceChildren();
+    setDialogWide(true);
+
+    if (view === 'account') renderProfileAccount(dialogContent);
+    if (view === 'settings') renderProfileSettings(dialogContent);
+    if (view === 'help') renderProfileHelp(dialogContent);
+
+    if (view === 'signout') {
+      dialogContent.append(createElement('p', 'text-base text-gray-700 dark:text-gray-200', 'Are you sure you want to sign out of the Supply Office workspace?'));
+      const cancel = createElement('button', 'rounded-lg border border-gray-300 px-4 py-2 dark:border-gray-600', 'Cancel');
+      cancel.type = 'button';
+      cancel.dataset.profileModalBack = '';
+      const signOut = createElement('button', 'rounded-lg bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-700', 'Sign out');
+      signOut.type = 'button';
+      signOut.dataset.profileSignOut = '';
+      dialogActions.append(cancel, signOut);
+      showDialog(false);
+    } else {
+      const backButton = createElement('button', 'mr-auto rounded-lg border border-gray-300 px-4 py-2 dark:border-gray-600', 'Back to profile');
+      backButton.type = 'button';
+      backButton.dataset.profileModalBack = '';
+      dialogActions.append(backButton);
+      showDialog();
+    }
+    if (view === 'account' || view === 'settings') {
+      dialogContent.querySelector('input, select')?.focus();
+    }
+  }
+
+  function openProfile() {
+    const dropdown = document.getElementById('profileDropdown');
+    const avatar = document.querySelector('[data-profile-avatar]');
+    if (!dropdown || !avatar) return;
+    if (!dropdown.hidden) {
+      closeProfileDropdown(true);
+      return;
+    }
+    renderProfileView('home', false);
+    dropdown.hidden = false;
+    dropdown.classList.remove('hidden');
+    avatar.setAttribute('aria-expanded', 'true');
+    dropdown.querySelector('[data-profile-view]')?.focus();
+  }
+
+  function openSettings() {
+    dialogTitle.textContent = 'Settings';
+    dialogDescription.textContent = 'Manage workspace appearance preferences.';
+    dialogContent.replaceChildren();
     const appearanceHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Appearance');
     dialogContent.append(appearanceHeading);
     const addSetting = (labelText, id, options) => {
@@ -817,7 +1130,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Click actions
   function setupActions() {
     document.addEventListener('click', async event => {
-      const target = event.target.closest('button, a');
+      const eventTarget = event.target;
+      if (!(eventTarget instanceof Element)) return;
+      const profileDropdown = document.getElementById('profileDropdown');
+      const profileAvatar = document.querySelector('[data-profile-avatar]');
+      if (profileDropdown && !profileDropdown.hidden
+        && !profileDropdown.contains(eventTarget) && !profileAvatar?.contains(eventTarget)) {
+        closeProfileDropdown();
+      }
+      const target = eventTarget.closest('button, a');
       if (!target) return;
       if (target.classList.contains('sidebar-link') && target.matches('a[href]')) {
         setMenuOpen(false);
@@ -825,6 +1146,39 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (target.matches('[data-open-settings]')) {
         dialogOpener = target;
         return openSettings();
+      }
+      if (target.matches('[data-open-profile]')) return openProfile();
+      if (target.matches('[data-profile-view]')) {
+        const view = target.dataset.profileView;
+        return renderProfileView(view, true, view === 'home' ? 'back' : 'forward');
+      }
+      if (target.matches('[data-profile-modal-back]')) {
+        closeDialog();
+        return openProfile();
+      }
+      if (target.matches('[data-profile-settings-save], [data-profile-settings-reset]')) {
+        const reset = target.matches('[data-profile-settings-reset]');
+        if (reset) Object.assign(preferences, { theme: 'system', textSize: 'normal', motion: 'normal' });
+        else Object.assign(preferences, {
+          theme: dialog.querySelector('#ims-theme').value,
+          textSize: dialog.querySelector('#ims-text-size').value,
+          motion: dialog.querySelector('#ims-motion').value
+        });
+        savePreferences();
+        applyPreferences();
+        return showToast(`Appearance settings ${reset ? 'reset' : 'saved'}.`);
+      }
+      if (target.matches('[data-profile-sign-out]')) {
+        target.disabled = true;
+        try {
+          await window.IMS.accounts.logout();
+          window.location.href = 'index.html';
+        } catch (error) {
+          console.error('Sign out failed.', error);
+          target.disabled = false;
+          showToast('Could not sign out. Please try again.');
+        }
+        return;
       }
       if (target.matches('[data-open-help]')) {
         dialogOpener = target;
@@ -860,8 +1214,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (target.matches('[data-close-dialog], .ims-settings-close')) return closeDialog();
       if (target.matches('[data-confirm-dialog]')) {
         const action = confirmationAction;
+        const note = dialogContent.querySelector('[data-review-note]')?.value.trim() || '';
         closeDialog();
-        await action?.();
+        await action?.(note);
         return;
       }
       if (target.matches('.ims-menu-toggle')) return setMenuOpen(document.getElementById('sidebar')?.classList.contains('-translate-x-full'));
@@ -895,7 +1250,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
       }
       if (target.matches('[data-request-action]')) {
-        if (!['admin', 'staff'].includes(currentUser.role)) return showToast('Only Supply Office staff can review requests.');
+        if (currentUser.role !== 'admin') return showToast('Only administrators can review stock requests.');
         const row = target.closest('tr');
         const requestCard = target.closest('[data-request-card]');
         const requestId = row?.dataset.requestId || requestCard?.dataset.requestId;
@@ -906,8 +1261,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           `${status} stock request`,
           `Are you sure you want to ${status.toLowerCase()} ${requestId}?`,
           status,
-          async () => {
-            if (!await updateRequestStatus(requestId, status)) return;
+          async note => {
+            if (!await updateRequestStatus(requestId, status, note)) return;
             window.IMS.refreshPage();
             const pendingCount = getLocalRecords('requests').filter(requestEntry => requestEntry.status === 'Pending').length;
             const countBadge = document.querySelector('#sidebar nav a[href="stock_request.html"] span');
@@ -915,7 +1270,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast(`${requestId} ${status.toLowerCase()}.`);
           },
           status === 'Rejected',
-          request
+          request,
+          true,
+          false
         );
       }
       if (target.matches('[data-item-action]')) {
@@ -1005,21 +1362,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (label.includes('history') || label.includes('transactions')) {
           location.href = 'dashboard.html#transactions';
         } else if (label.includes('Review')) {
-          if (!['admin', 'staff'].includes(currentUser.role)) return showToast('Only Supply Office staff can review requests.');
+          if (currentUser.role !== 'admin') return showToast('Only administrators can review stock requests.');
           const row = target.closest('tr'), requestId = row?.cells[0]?.innerText.trim().split('\n')[0];
           const request = getLocalRecords('requests').find(entry => entry.id === requestId);
           if (row && request) showConfirmation(
             'Approve stock request',
             `Are you sure you want to approve ${requestId}?`,
             'Approve',
-            async () => {
-              if (!await updateRequestStatus(requestId, 'Approved')) return;
+            async note => {
+              if (!await updateRequestStatus(requestId, 'Approved', note)) return;
               const request = getLocalRecords('requests').find(entry => entry.id === requestId);
               if (request) addRequestRow(request);
               showToast(`${requestId} approved.`);
             },
             false,
-            request
+            request,
+            true,
+            false
           );
         } else {
           showToast('the developer are authorized to change the password');
@@ -1042,6 +1401,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (event.key === 'Escape') {
         if (!dialog.hidden) {
           closeDialog();
+          return;
+        }
+        if (document.getElementById('profileDropdown')?.hidden === false) {
+          closeProfileDropdown(true);
           return;
         }
         setMenuOpen(false);
@@ -1119,7 +1482,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.addEventListener('submit', async event => {
       const form = event.target;
-      if (form.id === 'loginForm' || form.id === 'officeQuotaForm') return;
+      if (form.id === 'loginForm' || form.id === 'officeQuotaForm'
+        || form.matches('[data-profile-form]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (form.id === 'addItemForm') {
@@ -1200,10 +1564,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             return showToast('ICS unit cost must be zero or greater.');
           }
           classificationDetails.unitCost = unitCost;
-          classificationDetails.supplier = form.querySelector('#requestIcsSupplier').value.trim();
+          const supplierId = form.querySelector('#requestIcsSupplier').value;
+          const supplier = getLocalRecords('suppliers').find(entry => entry.id === supplierId);
+          if (supplierId && !supplier) return showToast('Choose a valid active supplier.');
+          classificationDetails.supplier = supplier?.name || '';
           classificationDetails.deliveryReceiptDate = form.querySelector('#requestIcsDeliveryReceiptDate').value;
+          classificationDetails.purchaseOrderNumber = form.querySelector('#requestIcsPurchaseOrderNumber').value.trim();
           classificationDetails.purchaseOrderDate = form.querySelector('#requestIcsPurchaseOrderDate').value;
+          classificationDetails.iarNumber = form.querySelector('#requestIcsIarNumber').value.trim();
           classificationDetails.iarDate = form.querySelector('#requestIcsIarDate').value;
+          if (classificationDetails.purchaseOrderNumber.length > 80 || classificationDetails.iarNumber.length > 80) {
+            return showToast('P.O. and IAR numbers must be 80 characters or fewer.');
+          }
         } else if (classificationKey === 'fixed-asset') {
           const specifications = form.querySelector('#requestSpecifications').value.trim();
           if (!specifications) return showToast('Enter the specifications required for the PAR request.');
@@ -1213,7 +1585,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             return showToast('PAR amount must be zero or greater.');
           }
           classificationDetails.specifications = specifications;
-          classificationDetails.supplier = form.querySelector('#requestParSupplier').value.trim();
+          const supplierId = form.querySelector('#requestParSupplier').value;
+          const supplier = getLocalRecords('suppliers').find(entry => entry.id === supplierId);
+          if (supplierId && !supplier) return showToast('Choose a valid active supplier.');
+          classificationDetails.supplier = supplier?.name || '';
           classificationDetails.propertyNumber = form.querySelector('#requestParPropertyNumber').value.trim();
           classificationDetails.dateAcquired = form.querySelector('#requestParDateAcquired').value;
           classificationDetails.amount = amount;
@@ -1427,6 +1802,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (name) name.textContent = user.name;
     if (title) title.textContent = user.title;
     if (avatar) avatar.textContent = user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    const profileAvatar = document.querySelector('[data-profile-avatar]');
+    if (profileAvatar) {
+      const initials = profileAvatar.querySelector('[data-profile-initials]');
+      if (initials) initials.textContent = user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+      const identityName = profileAvatar.querySelector('[data-profile-name]');
+      const identityEmail = profileAvatar.querySelector('[data-profile-email]');
+      if (identityName) identityName.textContent = user.name;
+      if (identityEmail) identityEmail.textContent = user.email || user.role;
+    }
+    const profileName = document.getElementById('profileDisplayName');
+    const profileMeta = document.getElementById('profileDisplayMeta');
+    if (profileName) profileName.textContent = user.name;
+    if (profileMeta) profileMeta.textContent = [user.title, user.office].filter(Boolean).join(' · ') || user.role;
+    document.querySelector('[data-profile-field="username"]')?.replaceChildren(user.username);
+    document.querySelector('[data-profile-field="role"]')?.replaceChildren(user.role);
+    document.querySelector('[data-profile-field="email"]')?.replaceChildren(user.email || '');
+    document.querySelector('[data-profile-field="employeeId"]')?.replaceChildren(user.employeeId || '');
+    document.querySelector('[data-profile-field="office"]')?.replaceChildren(user.office || '');
   });
   function updatePendingCount() {
     const badge = document.querySelector('#sidebar nav a[href="stock_request.html"] span');
@@ -1471,15 +1864,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       '#requestIcsSpecifications': details.specifications,
       '#requestUsefulLife': details.estimatedUsefulLifeYears,
       '#requestIcsUnitCost': details.unitCost,
-      '#requestIcsSupplier': details.supplier,
+      '#requestIcsSupplier': getLocalRecords('suppliers')
+        .find(supplier => supplier.name === details.supplier)?.id || '',
       '#requestIcsDeliveryReceiptDate': details.deliveryReceiptDate,
+      '#requestIcsPurchaseOrderNumber': details.purchaseOrderNumber,
       '#requestIcsPurchaseOrderDate': details.purchaseOrderDate,
+      '#requestIcsIarNumber': details.iarNumber,
       '#requestIcsIarDate': details.iarDate,
       '#requestSpecifications': details.specifications,
       '#requestParPropertyNumber': details.propertyNumber,
       '#requestParDateAcquired': details.dateAcquired,
       '#requestParAmount': details.amount,
-      '#requestParSupplier': details.supplier
+      '#requestParSupplier': getLocalRecords('suppliers')
+        .find(supplier => supplier.name === details.supplier)?.id || ''
     };
     Object.entries(detailFields).forEach(([selector, value]) => {
       const field = form.querySelector(selector);

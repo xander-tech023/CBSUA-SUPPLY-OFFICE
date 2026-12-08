@@ -283,8 +283,8 @@ window.IMS = window.IMS || {};
       }));
     },
     async approvePasswordReset(requestId) {
-      if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
-        throw new Error('Only Supply Office staff can approve password reset requests.');
+      if (window.IMS.currentUser?.role !== 'admin') {
+        throw new Error('Only administrators can approve password reset requests.');
       }
       const result = await apiRequest(`/api/password-resets/${encodeURIComponent(requestId)}/review`,
         jsonRequest('POST', { status: 'Approved' }));
@@ -292,8 +292,8 @@ window.IMS = window.IMS || {};
       return result;
     },
     async rejectPasswordReset(requestId) {
-      if (!['admin', 'staff'].includes(window.IMS.currentUser?.role || '')) {
-        throw new Error('Only Supply Office staff can reject password reset requests.');
+      if (window.IMS.currentUser?.role !== 'admin') {
+        throw new Error('Only administrators can reject password reset requests.');
       }
       const result = await apiRequest(`/api/password-resets/${encodeURIComponent(requestId)}/review`,
         jsonRequest('POST', { status: 'Rejected' }));

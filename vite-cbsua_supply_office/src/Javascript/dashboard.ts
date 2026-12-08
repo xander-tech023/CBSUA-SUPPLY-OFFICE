@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const notificationBadge = document.getElementById('notificationBadge');
   const notificationSummary = document.getElementById('notificationSummary');
   const notificationList = document.getElementById('notificationList');
-  let canManagePasswordResets = ['admin', 'staff'].includes(window.IMS.currentUser?.role || '');
+  let canManagePasswordResets = window.IMS.currentUser?.role === 'admin';
   const canvas = document.getElementById('stockChart');
   const chartDescription = canvas?.closest('.stat-card')?.querySelector('p.text-xs');
   const demandCanvas = document.getElementById('dashboardMovementChart');
@@ -24,6 +24,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const attentionBody = document.getElementById('dashboardAttentionBody');
   let chart = null;
   let demandChart = null;
+
+  function updateDailyReportAccess(role = window.IMS.currentUser?.role) {
+    if (exportDailyReport) exportDailyReport.hidden = role !== 'staff';
+  }
 
   function showPasswordResetActionError(error) {
     const message = error instanceof Error && error.message
@@ -111,9 +115,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.addEventListener('ims:password-reset-updated', renderPasswordResetNotifications);
   window.addEventListener('ims:current-user-ready', event => {
-    canManagePasswordResets = ['admin', 'staff'].includes(event.detail?.role || '');
+    canManagePasswordResets = event.detail?.role === 'admin';
+    updateDailyReportAccess(event.detail?.role);
     renderPasswordResetNotifications();
   });
+  updateDailyReportAccess();
   renderPasswordResetNotifications();
 
   function makeCell(text) {
@@ -289,13 +295,34 @@ document.addEventListener('DOMContentLoaded', () => {
     })[character]);
   }
 
-  function printDailyReport() {
+  async function printDailyReport() {
+    const signedInUser = window.IMS.currentUser;
+    if (signedInUser?.role !== 'staff') {
+      window.IMS.showToast('Only Staff can prepare the Daily Report.');
+      return;
+    }
     const reportWindow = window.open('', '_blank');
     if (!reportWindow) {
       window.IMS.showToast('Allow pop-ups to open the daily report for printing.');
       return;
     }
     reportWindow.opener = null;
+    let supplyOfficeHead;
+    try {
+      supplyOfficeHead = await window.IMS.accounts.getSupplyOfficeHead();
+    } catch (error) {
+      console.error('The Supply Officer signatory could not be loaded.', error);
+      reportWindow.close();
+      window.IMS.showToast('Could not load the Supply Officer signatory. Please try again.');
+      return;
+    }
+    if (!supplyOfficeHead?.name) {
+      reportWindow.close();
+      window.IMS.showToast('Set an active Supply Officer account before exporting this report.');
+      return;
+    }
+    const preparedBy = signedInUser.name;
+    const checkedBy = supplyOfficeHead.name;
     const now = new Date();
     const todayKey = keyForDate(now);
     const rows = [
@@ -358,12 +385,12 @@ document.addEventListener('DOMContentLoaded', () => {
       <section class="signatories" aria-label="Report signatories">
         <div class="signatory">
           <div class="signatory-label">Prepared by:</div>
-          <div class="signatory-signature"></div>
+          <div class="signatory-signature"><span class="signatory-name">${escapeHtml(preparedBy)}</span></div>
           <div class="signatory-role">Staff/Property Custodian</div>
         </div>
         <div class="signatory">
           <div class="signatory-label">Checked by:</div>
-          <div class="signatory-signature"></div>
+          <div class="signatory-signature"><span class="signatory-name">${escapeHtml(checkedBy)}</span></div>
           <div class="signatory-role">Supply Officer</div>
         </div>
         <div class="signatory">

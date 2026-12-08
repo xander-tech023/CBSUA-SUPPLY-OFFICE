@@ -6,7 +6,7 @@ async function checkConnection() {
   const database = process.env.DB_NAME || 'cbsua_supply_office';
   const user = process.env.DB_USER;
   if (!user) {
-    throw new Error('DB_USER is missing. Enter the MySQL username used by your Workbench connection.');
+    throw new Error('DB_USER is missing. Enter the MariaDB username used by your Workbench connection.');
   }
   if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
     throw new Error('DB_PASSWORD is missing. Enter the MySQL password, or leave it blank only if the account has no password.');

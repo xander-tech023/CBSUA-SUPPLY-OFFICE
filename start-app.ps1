@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) {
   throw 'The frontend build failed. Fix the build errors before starting the API.'
 }
 
-$mysqlUser = Read-Host 'MySQL username [root]'
+$mysqlUser = Read-Host 'MariaDB username [root]'
 if ([string]::IsNullOrWhiteSpace($mysqlUser)) {
   $mysqlUser = 'root'
 }
@@ -65,15 +65,15 @@ try {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
 }
 
-Write-Host 'Checking the MySQL Workbench server connection...'
+Write-Host 'Checking the MariaDB Server connection at 127.0.0.1:3306...'
 $connectionCheckOutput = & node (Join-Path $repositoryRoot 'server-dist\database\check-connection.js') 2>&1
 $connectionCheckExitCode = $LASTEXITCODE
 if ($connectionCheckExitCode -ne 0) {
   $connectionCheckOutput | ForEach-Object { Write-Host $_ }
-  throw 'MySQL connection check failed. Verify the Workbench username/password and database access.'
+  throw 'MariaDB connection check failed. Verify the server is running at 127.0.0.1:3306 and check the username, password, and database access.'
 }
 $connectionInfo = ($connectionCheckOutput | Out-String) | ConvertFrom-Json
-Write-Host "Connected to MySQL at $($connectionInfo.host):$($connectionInfo.port)/$($connectionInfo.database)."
+Write-Host "Connected to MariaDB at $($connectionInfo.host):$($connectionInfo.port)/$($connectionInfo.database)."
 if ($connectionInfo.adminPasswordRequired) {
   Set-InitialAccountPassword -EnvironmentVariable 'ADMIN_PASSWORD' -AccountRole 'admin'
 }
@@ -112,7 +112,7 @@ for ($attempt = 0; $attempt -lt 45; $attempt++) {
   }
 }
 if (-not $apiReady) {
-  throw 'The API did not confirm database access, the records endpoint, and the frontend within 45 seconds. Check the API console, MySQL Server, and frontend build.'
+  throw 'The API did not confirm database access, the records endpoint, and the frontend within 45 seconds. Check the API console, MariaDB Server, and frontend build.'
 }
 
 $env:DB_PASSWORD = $null
@@ -120,7 +120,7 @@ $env:DB_PASSWORD_CONFIGURED = $null
 $env:ADMIN_PASSWORD = $null
 $env:STAFF_PASSWORD = $null
 
-Write-Host 'MySQL database connected and the application API is running.'
+Write-Host 'MariaDB connected and the application API is running.'
 Write-Host 'Open locally: http://127.0.0.1:3001/'
 $networkInterfaces = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
   Where-Object {

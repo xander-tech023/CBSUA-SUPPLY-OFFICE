@@ -4,6 +4,13 @@ window.IMS.pageFeatures.push(() => {
   const { getLocalRecords } = window.IMS;
   const table = document.querySelector('#itemTableBody');
   if (!table) return;
+  const exportInventoryReport = document.getElementById('exportInventoryReport');
+  const updateInventoryReportAccess = (role = window.IMS.currentUser?.role) => {
+    if (exportInventoryReport) exportInventoryReport.hidden = role !== 'staff';
+  };
+  updateInventoryReportAccess();
+  window.addEventListener('ims:current-user-ready', event =>
+    updateInventoryReportAccess(event.detail?.role));
 
   const createElement = (tag, className = '', text) => {
     const element = document.createElement(tag);
@@ -40,6 +47,7 @@ window.IMS.pageFeatures.push(() => {
   let categoryModalOpener = null;
   const supplierFilter = selects[1];
   const card = table.closest('.stat-card');
+  const tableViewport = table.closest('.overflow-x-auto');
   const pagination = card?.querySelector('.flex.gap-2');
   const summary = card?.querySelector('p');
   const pageSummary = card?.querySelector('.flex.justify-between > p');
@@ -133,6 +141,21 @@ window.IMS.pageFeatures.push(() => {
       row.hidden = index < (currentPage - 1) * pageSize || index >= currentPage * pageSize;
     });
 
+    if (tableViewport) {
+      const previousVisibility = matchingRows.map(row => row.hidden);
+      matchingRows.forEach(row => { row.hidden = false; });
+      const rowHeights = matchingRows.map(row => row.getBoundingClientRect().height);
+      matchingRows.forEach((row, index) => { row.hidden = previousVisibility[index]; });
+      const headerHeight = table.tHead?.getBoundingClientRect().height || 0;
+      let tallestPageHeight = emptyRow.hidden ? 0 : emptyRow.getBoundingClientRect().height;
+      for (let index = 0; index < rowHeights.length; index += pageSize) {
+        const pageHeight = rowHeights.slice(index, index + pageSize)
+          .reduce((total, height) => total + height, 0);
+        tallestPageHeight = Math.max(tallestPageHeight, pageHeight);
+      }
+      tableViewport.style.minHeight = `${Math.ceil(headerHeight + tallestPageHeight + 2)}px`;
+    }
+
     const firstItem = matchingRows.length ? (currentPage - 1) * pageSize + 1 : 0;
     const lastItem = Math.min(currentPage * pageSize, matchingRows.length);
     if (summary) {
@@ -140,17 +163,45 @@ window.IMS.pageFeatures.push(() => {
       summary.textContent = `${matchingRows.length} catalog records · balances updated ${currentDate}`;
     }
     if (pageSummary) pageSummary.textContent = `Showing ${firstItem}–${lastItem} of ${matchingRows.length} items`;
-    pagination?.querySelectorAll('button').forEach(button => {
-      const label = button.textContent.trim();
-      const page = Number(label);
-      if (label === 'Previous') button.disabled = currentPage === 1;
-      else if (label === 'Next') button.disabled = currentPage === pageCount;
-      else if (Number.isInteger(page)) {
-        button.hidden = page > pageCount;
-        button.classList.toggle('bg-cbsua-primary', page === currentPage);
-        button.classList.toggle('text-white', page === currentPage);
+    if (!pagination) return;
+    const pageButtonClass = 'min-w-10 rounded-lg border border-cbsua-border px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+    const addPageButton = (label, page, active = false, action = '') => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = pageButtonClass;
+      button.textContent = label;
+      button.dataset.page = String(page);
+      if (action) button.dataset.paginationAction = action;
+      if (active) {
+        button.classList.add('bg-cbsua-primary', 'text-white');
+        button.setAttribute('aria-current', 'page');
+      } else {
+        button.classList.add('bg-white');
       }
+      button.disabled = (action === 'previous' && currentPage === 1)
+        || (action === 'next' && currentPage === pageCount);
+      pagination.append(button);
+    };
+    const addEllipsis = () => {
+      const ellipsis = document.createElement('span');
+      ellipsis.className = 'px-1 text-cbsua-muted';
+      ellipsis.textContent = '…';
+      ellipsis.setAttribute('aria-hidden', 'true');
+      pagination.append(ellipsis);
+    };
+    pagination.replaceChildren();
+    addPageButton('Previous', currentPage - 1, false, 'previous');
+    const middleStart = Math.min(currentPage, Math.max(1, pageCount - 1));
+    const visiblePages = [...new Set([1, middleStart, middleStart + 1, pageCount])]
+      .filter(page => page >= 1 && page <= pageCount)
+      .sort((left, right) => left - right);
+    let previousPage = 0;
+    visiblePages.forEach(page => {
+      if (previousPage && page - previousPage > 1) addEllipsis();
+      addPageButton(String(page), page, page === currentPage);
+      previousPage = page;
     });
+    addPageButton('Next', currentPage + 1, false, 'next');
   }
 
   function update() {
@@ -287,15 +338,37 @@ window.IMS.pageFeatures.push(() => {
     })[character]);
   }
 
-  function printInventoryReport() {
-    const items = [...getLocalRecords('items')]
-      .sort((left, right) => left.name.localeCompare(right.name));
-    const lowStockCount = items.filter(window.IMS.isLowStock).length;
-    const outOfStockCount = items.filter(item => Number(item.quantity) <= 0).length;
+  async function printInventoryReport() {
+    const signedInUser = window.IMS.currentUser;
+    if (signedInUser?.role !== 'staff') {
+      window.IMS.showToast('Only Staff can prepare the Inventory Report.');
+      return;
+    }
     const reportWindow = window.open('', '_blank');
     if (!reportWindow) {
       return window.IMS.showToast('Allow pop-ups to open the inventory report for printing.');
     }
+    reportWindow.opener = null;
+    let supplyOfficeHead;
+    try {
+      supplyOfficeHead = await window.IMS.accounts.getSupplyOfficeHead();
+    } catch (error) {
+      console.error('The Supply Officer signatory could not be loaded.', error);
+      reportWindow.close();
+      window.IMS.showToast('Could not load the Supply Officer signatory. Please try again.');
+      return;
+    }
+    if (!supplyOfficeHead?.name) {
+      reportWindow.close();
+      window.IMS.showToast('Set an active Supply Officer account before exporting this report.');
+      return;
+    }
+    const preparedBy = signedInUser.name;
+    const checkedBy = supplyOfficeHead.name;
+    const items = [...getLocalRecords('items')]
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const lowStockCount = items.filter(window.IMS.isLowStock).length;
+    const outOfStockCount = items.filter(item => Number(item.quantity) <= 0).length;
 
     const rows = items.map(item => {
       const quantity = Number(item.quantity) || 0;
@@ -374,12 +447,12 @@ window.IMS.pageFeatures.push(() => {
       <div class="signatories">
         <div class="signatory">
           <div class="signatory-label">Prepared by:</div>
-          <div class="signatory-signature"></div>
+          <div class="signatory-signature"><span class="signatory-name">${escapeHtml(preparedBy)}</span></div>
           <div class="signatory-role">Staff/Property Custodian</div>
         </div>
         <div class="signatory">
           <div class="signatory-label">Checked by:</div>
-          <div class="signatory-signature"></div>
+          <div class="signatory-signature"><span class="signatory-name">${escapeHtml(checkedBy)}</span></div>
           <div class="signatory-role">Supply Officer</div>
         </div>
         <div class="signatory">
@@ -403,7 +476,7 @@ window.IMS.pageFeatures.push(() => {
     reportWindow.document.close();
   }
 
-  document.getElementById('exportInventoryReport')?.addEventListener('click', printInventoryReport);
+  exportInventoryReport?.addEventListener('click', printInventoryReport);
   search?.addEventListener('input', update);
   selects.forEach(select => select.addEventListener('change', update));
   window.addEventListener('ims:records-updated', update);
@@ -418,10 +491,9 @@ window.IMS.pageFeatures.push(() => {
   pagination?.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
-    const label = button.textContent.trim();
-    if (label === 'Previous') currentPage--;
-    else if (label === 'Next') currentPage++;
-    else if (Number.isInteger(Number(label))) currentPage = Number(label);
+    if (button.dataset.paginationAction === 'previous') currentPage--;
+    else if (button.dataset.paginationAction === 'next') currentPage++;
+    else if (Number.isInteger(Number(button.dataset.page))) currentPage = Number(button.dataset.page);
     renderPage();
   });
   resetButton.addEventListener('click', () => {

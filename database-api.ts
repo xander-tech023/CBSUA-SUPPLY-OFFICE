@@ -346,8 +346,8 @@ async function enforceOfficeItemQuota(connection, officeId, item, quantity, year
 }
 
 async function setOfficeItemQuota(connection, record, user) {
-  if (!['admin', 'staff'].includes(user.role)) {
-    throw new ApiError(403, 'Only Supply Office staff can assign office request allocations.');
+  if (user.role !== 'admin') {
+    throw new ApiError(403, 'Only administrators can assign office request allocations.');
   }
   const [calendarRows] = await connection.execute(
     'SELECT YEAR(CURRENT_DATE()) AS allocation_year'
@@ -585,12 +585,22 @@ async function saveRequest(connection, record, user) {
   const fundCluster = makeReference('FC', year, month, await nextCodeNumber(
     connection, `FC-${year}`, 'stock_requests', 'fund_cluster', `FC-${year}-`
   ));
-  const purchaseOrderNumber = makeReference('PO', year, month, await nextCodeNumber(
+  const enteredPurchaseOrderNumber = String(classificationDetails.purchaseOrderNumber || '').trim();
+  const enteredIarNumber = String(classificationDetails.iarNumber || '').trim();
+  if (enteredPurchaseOrderNumber.length > 80 || enteredIarNumber.length > 80) {
+    throw new ApiError(400, 'P.O. and IAR numbers must be 80 characters or fewer.');
+  }
+  const purchaseOrderNumber = enteredPurchaseOrderNumber || makeReference('PO', year, month, await nextCodeNumber(
     connection, `PO-${year}`, 'stock_requests', 'purchase_order_number', `PO-${year}-`
   ));
-  const iarNumber = makeReference('IAR', year, month, await nextCodeNumber(
+  const iarNumber = enteredIarNumber || makeReference('IAR', year, month, await nextCodeNumber(
     connection, `IAR-${year}`, 'stock_requests', 'iar_number', `IAR-${year}-`
   ));
+  const enteredPropertyNumber = String(classificationDetails.propertyNumber || '').trim();
+  if (enteredPropertyNumber.length > 80) {
+    throw new ApiError(400, 'Property numbers must be 80 characters or fewer.');
+  }
+  const propertyNumber = documentType === 'PAR' ? enteredPropertyNumber || null : null;
   const [result] = await connection.execute(
     `INSERT INTO stock_requests
       (request_code, request_date, office_id, requester_id, recipient_name, recipient_employee_id,
@@ -607,7 +617,7 @@ async function saveRequest(connection, record, user) {
       classificationDetails.supplier || null,
       optionalDate(classificationDetails.deliveryReceiptDate, 'Delivery receipt date'),
       purchaseOrderNumber, optionalDate(classificationDetails.purchaseOrderDate, 'Purchase order date'), iarNumber,
-      optionalDate(classificationDetails.iarDate, 'IAR date'), classificationDetails.propertyNumber || null,
+      optionalDate(classificationDetails.iarDate, 'IAR date'), propertyNumber,
       optionalDate(classificationDetails.dateAcquired, 'Acquisition date'),
       numericValue(classificationDetails.amount, 'Amount', { allowEmpty: true }),
       String(record.remarks || '').trim() || null
@@ -661,7 +671,7 @@ async function updatePendingRequest(connection, requestCode, record, user) {
     throw new ApiError(400, 'The selected inventory item does not match the supply classification.');
   }
 
-  dateOnly(request.request_date, 'Request date');
+  const requestDate = dateOnly(request.request_date, 'Request date');
   await enforceOfficeItemQuota(
     connection, office.id, item, quantity,
     Number(request.allocation_year), Number(request.allocation_quarter), request.id
@@ -681,9 +691,14 @@ async function updatePendingRequest(connection, requestCode, record, user) {
     throw new ApiError(400, 'Your account must have a valid name and employee ID to edit this request.');
   }
   const supplier = String(details.supplier || '').trim();
-  const propertyNumber = String(details.propertyNumber || '').trim();
+  const purchaseOrderNumber = String(details.purchaseOrderNumber || '').trim();
+  const iarNumber = String(details.iarNumber || '').trim();
+  const propertyNumber = documentType === 'PAR'
+    ? String(details.propertyNumber || '').trim()
+    : '';
   const remarks = String(record.remarks || '').trim();
-  if (supplier.length > 150 || propertyNumber.length > 80 || remarks.length > 2000) {
+  if (supplier.length > 150 || purchaseOrderNumber.length > 80 || iarNumber.length > 80
+    || propertyNumber.length > 80 || remarks.length > 2000) {
     throw new ApiError(400, 'Request details exceed the allowed length.');
   }
 
@@ -692,7 +707,8 @@ async function updatePendingRequest(connection, requestCode, record, user) {
         SET item_id = ?, quantity = ?, supply_classification = ?, document_type = ?,
             recipient_name = ?, recipient_employee_id = ?, specifications = ?,
             estimated_useful_life_years = ?, unit_cost = ?, supplier_name = ?,
-            delivery_receipt_date = ?, purchase_order_date = ?, iar_date = ?,
+            delivery_receipt_date = ?, purchase_order_number = ?, purchase_order_date = ?,
+            iar_number = ?, iar_date = ?,
             property_number = ?, date_acquired = ?, amount = ?, remarks = ?
       WHERE id = ?`,
     [
@@ -701,7 +717,9 @@ async function updatePendingRequest(connection, requestCode, record, user) {
       numericValue(details.unitCost, 'Unit cost', { allowEmpty: true }),
       supplier || null,
       optionalDate(details.deliveryReceiptDate, 'Delivery receipt date'),
+      purchaseOrderNumber || null,
       optionalDate(details.purchaseOrderDate, 'Purchase order date'),
+      iarNumber || null,
       optionalDate(details.iarDate, 'IAR date'),
       propertyNumber || null,
       optionalDate(details.dateAcquired, 'Acquisition date'),
@@ -885,9 +903,11 @@ async function updateSupplier(connection, supplierCode, changes) {
   if (!result.affectedRows) throw new ApiError(404, 'The supplier could not be found.');
 }
 
-async function setRequestStatus(connection, requestId, status, user) {
-  if (!['admin', 'staff'].includes(user.role)) throw new ApiError(403, 'Only Supply Office staff can review requests.');
+async function setRequestStatus(connection, requestId, status, note, user) {
+  if (user.role !== 'admin') throw new ApiError(403, 'Only administrators can review stock requests.');
   if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose a valid request status.');
+  const reviewNote = String(note || '').trim();
+  if (reviewNote.length > 2000) throw new ApiError(400, 'Review notes must be 2000 characters or fewer.');
   const [requests] = await connection.execute(
     'SELECT id, status, item_id, quantity FROM stock_requests WHERE request_code = ? FOR UPDATE',
     [requestId]
@@ -917,8 +937,8 @@ async function setRequestStatus(connection, requestId, status, user) {
     [status, user.id, request.id]
   );
   await connection.execute(
-    'INSERT INTO request_status_history (request_id, old_status, new_status, changed_by) VALUES (?, ?, ?, ?)',
-    [request.id, request.status, status, user.id]
+    'INSERT INTO request_status_history (request_id, old_status, new_status, changed_by, remarks) VALUES (?, ?, ?, ?, ?)',
+    [request.id, request.status, status, user.id, reviewNote || null]
   );
 }
 
@@ -1198,7 +1218,9 @@ async function readRecords(pool, user, includeSupplierLogos = false) {
   return {
     items: mappedItems,
     requests: mappedRequests,
-    suppliers: user.role === 'end-user' ? [] : mappedSuppliers,
+    suppliers: user.role === 'end-user'
+      ? mappedSuppliers.map(({ id, name }) => ({ id, name }))
+      : mappedSuppliers,
     receipts: user.role === 'end-user' ? [] : mappedReceipts,
     issuances: user.role === 'end-user' ? [] : mappedIssuances,
     categories: user.role === 'end-user'
@@ -1232,9 +1254,7 @@ async function updateOwnAccountProfile(pool, user, changes) {
   const surname = String(changes.surname || '').trim();
   const username = String(changes.username || '').trim().toLowerCase();
   const canEditStaffDetails = ['admin', 'staff'].includes(user.role);
-  const employeeId = canEditStaffDetails
-    ? String(changes.employeeId || '').trim().toUpperCase()
-    : '';
+  const employeeId = String(changes.employeeId || '').trim().toUpperCase();
   const position = canEditStaffDetails ? String(changes.position || '').trim() : '';
   if (!firstName || !surname || !username
     || !/^[A-Za-z0-9._-]{4,30}$/.test(username)
@@ -1243,7 +1263,10 @@ async function updateOwnAccountProfile(pool, user, changes) {
     || (middleName && !/^[A-Za-zÑñ .'-]{1,40}$/.test(middleName))) {
     throw new ApiError(400, 'Enter a valid first name, middle name, surname, and username.');
   }
-  if (canEditStaffDetails && employeeId && !/^[A-Z0-9-]{3,24}$/.test(employeeId)) {
+  if (user.role === 'end-user' && !employeeId) {
+    throw new ApiError(400, 'Employee ID is required for end-user accounts.');
+  }
+  if (employeeId && !/^[A-Z0-9-]{3,24}$/.test(employeeId)) {
     throw new ApiError(400, 'Employee ID must be 3-24 characters using letters, numbers, or hyphens.');
   }
   if (canEditStaffDetails && (position.length < 2 || position.length > 100)) {
@@ -1265,15 +1288,15 @@ async function updateOwnAccountProfile(pool, user, changes) {
         );
       } else {
         await connection.execute(
-          'UPDATE users SET first_name = ?, middle_name = ?, surname = ?, username = ? WHERE id = ?',
-          [firstName, middleName || null, surname, username, user.id]
+          `UPDATE users
+              SET first_name = ?, middle_name = ?, surname = ?, username = ?, employee_id = ?
+            WHERE id = ?`,
+          [firstName, middleName || null, surname, username, employeeId || null, user.id]
         );
       }
     } catch (error) {
       if (getErrorCode(error) === 'ER_DUP_ENTRY') {
-        throw new ApiError(409, canEditStaffDetails
-          ? 'That username or employee ID is already in use.'
-          : 'That username is already in use.');
+        throw new ApiError(409, 'That username or employee ID is already in use.');
       }
       throw error;
     }
@@ -1684,6 +1707,11 @@ function registerDatabaseApi(app, pool) {
     if (newPassword === currentPassword) {
       throw new ApiError(400, 'Choose a new password different from your current password.');
     }
+    const sessionToken = parseCookies(request.headers.cookie)[SESSION_COOKIE];
+    if (!sessionToken || !/^[a-f0-9]{64}$/i.test(sessionToken)) {
+      throw new ApiError(401, 'Your session has expired. Sign in again before changing your password.');
+    }
+    const currentSessionHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
 
     await withTransaction(pool, async connection => {
       const [accounts] = await connection.execute(
@@ -1706,10 +1734,12 @@ function registerDatabaseApi(app, pool) {
           WHERE user_id = ? AND status IN ('Pending', 'Approved')`,
         [account.id]
       );
-      await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+      await connection.execute(
+        'DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?',
+        [account.id, currentSessionHash]
+      );
     });
 
-    clearCookie(response, request);
     response.json({ ok: true });
   }));
 
@@ -1903,7 +1933,7 @@ function registerDatabaseApi(app, pool) {
       } else if (action === 'update-request-status') {
         resource = 'requests';
         savedId = String(payload.requestId || '');
-        await setRequestStatus(connection, savedId, payload.status, request.user);
+        await setRequestStatus(connection, savedId, payload.status, payload.note, request.user);
       } else if (action === 'update-pending-request') {
         resource = 'requests';
         savedId = String(payload.requestId || '');
@@ -1996,7 +2026,7 @@ function registerDatabaseApi(app, pool) {
     });
   }));
 
-  app.post('/api/password-resets/:id/review', authenticated, requireRoles('admin', 'staff'), route(async (request, response) => {
+  app.post('/api/password-resets/:id/review', authenticated, requireRoles('admin'), route(async (request, response) => {
     const status = request.body?.status;
     if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose Approved or Rejected.');
     await withTransaction(pool, async connection => {
