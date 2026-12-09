@@ -8,6 +8,10 @@ const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig({
   plugins: [react()],
   build: {
+    outDir: process.env.VERCEL === '1'
+      ? resolve(projectRoot, '../public')
+      : resolve(projectRoot, 'dist'),
+    emptyOutDir: process.env.VERCEL === '1' ? true : undefined,
     rollupOptions: {
       input: {
         index: resolve(projectRoot, 'index.html'),
