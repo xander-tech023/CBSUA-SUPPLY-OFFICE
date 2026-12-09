@@ -775,7 +775,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     accountForm.append(accountFeedback, saveProfile);
     accountForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!accountForm.reportValidity()) return;
       saveProfile.disabled = true;
       try {
         const user = await window.IMS.accounts.updateOwnProfile({
@@ -944,7 +943,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     passwordForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!passwordForm.reportValidity()) return;
+      if (newPassword.value !== confirmPassword.value) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = 'Passwords do not match.';
+        return;
+      }
       savePassword.disabled = true;
       try {
         await window.IMS.accounts.changePasswordFromSettings(currentPassword.value, newPassword.value);
@@ -1782,10 +1785,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         const fields = [...form.querySelectorAll('input, select, textarea')];
         const emailField = fields[5];
-        emailField.setCustomValidity(emailField.value && !isValidContactEmail(emailField.value)
-          ? 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.'
-          : '');
-        if (!emailField.reportValidity()) return;
+        if (emailField.value && !isValidContactEmail(emailField.value)) {
+          return showToast('Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.');
+        }
         const supplier = {
           id: fields[0].value.trim(), name: fields[1].value.trim(), category: fields[2].value.trim(),
           contact: fields[3].value.trim(), phone: fields[4].value.trim(), email: fields[5].value.trim(),
@@ -1795,9 +1797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (getLocalRecords('suppliers').some(entry =>
           entry.id !== supplierBeingEdited
           && entry.name.toLowerCase() === supplier.name.toLowerCase())) {
-          fields[1].setCustomValidity('A supplier with this name already exists.');
-          fields[1].reportValidity();
-          return;
+          return showToast('A supplier with this name already exists.');
         }
         const savedSupplier = supplierBeingEdited
           ? await updateSupplier(supplierBeingEdited, supplier)

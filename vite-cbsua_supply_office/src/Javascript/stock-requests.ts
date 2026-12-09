@@ -8,6 +8,8 @@ window.IMS.pageFeatures.push(() => {
   const query = document.querySelector<HTMLInputElement>('#requestSearch');
   const office = document.querySelector('#requestOfficeFilter');
   const period = document.querySelector('#requestPeriodFilter');
+  const pagination = document.querySelector('#requestPagination');
+  const pageSummary = document.querySelector('#requestPageSummary');
   const itemSelect = document.querySelector('#requestItem');
   const quantityInput = document.querySelector('#requestQuantity');
   const idField = document.querySelector('#requestId');
@@ -19,6 +21,8 @@ window.IMS.pageFeatures.push(() => {
     'fixed-asset': { label: 'Fixed Asset', itemClassification: 'fixed asset' }
   };
   let statusFilter = '';
+  const pageSize = 5;
+  let currentPage = 1;
   const statusTabStyles = {
     'All requests': {
       active: 'bg-cbsua-primary text-white',
@@ -113,6 +117,7 @@ window.IMS.pageFeatures.push(() => {
   }
 
   function update() {
+    currentPage = 1;
     const records = getLocalRecords('requests');
     tabs.forEach(button => {
       const label = button.textContent.split('·')[0].trim();
@@ -162,8 +167,71 @@ window.IMS.pageFeatures.push(() => {
       const periodMatch = Number.isFinite(requestDate.getTime())
         && requestDate >= periodStart
         && requestDate < periodEnd;
-      row.hidden = !(statusMatch && queryMatch && officeMatch && periodMatch);
+      row.dataset.filteredOut = String(!(statusMatch && queryMatch && officeMatch && periodMatch));
     });
+    renderPage();
+  }
+
+  function renderPage() {
+    const matchingRows = [...table.rows].filter(row => row.dataset.filteredOut !== 'true');
+    const pageCount = Math.max(1, Math.ceil(matchingRows.length / pageSize));
+    currentPage = Math.min(currentPage, pageCount);
+    [...table.rows].forEach(row => { row.hidden = true; });
+    matchingRows.forEach((row, index) => {
+      row.hidden = index < (currentPage - 1) * pageSize || index >= currentPage * pageSize;
+    });
+
+    const firstItem = matchingRows.length ? (currentPage - 1) * pageSize + 1 : 0;
+    const lastItem = Math.min(currentPage * pageSize, matchingRows.length);
+    if (pageSummary) {
+      pageSummary.textContent = `Showing ${firstItem}–${lastItem} of ${matchingRows.length} requests · Sorted by newest request`;
+    }
+    if (!pagination) return;
+
+    const addPageButton = (label, page, active = false, action = '') => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'min-w-8 px-2 py-1.5 text-sm font-medium text-cbsua-primary hover:text-green-800 disabled:cursor-not-allowed disabled:opacity-40';
+      button.textContent = label;
+      button.dataset.page = String(page);
+      button.setAttribute('aria-label', action === 'previous' ? 'Previous page'
+        : action === 'next' ? 'Next page' : `Page ${page}`);
+      if (action) button.dataset.paginationAction = action;
+      if (active) {
+        button.classList.add('border-b-2', 'border-cbsua-primary', 'font-bold');
+        button.setAttribute('aria-current', 'page');
+      }
+      button.disabled = (action === 'previous' && currentPage === 1)
+        || (action === 'next' && currentPage === pageCount);
+      pagination.append(button);
+    };
+    const addEllipsis = () => {
+      const ellipsis = document.createElement('span');
+      ellipsis.className = 'px-1 text-cbsua-text';
+      ellipsis.textContent = '…';
+      ellipsis.setAttribute('aria-hidden', 'true');
+      pagination.append(ellipsis);
+    };
+
+    pagination.replaceChildren();
+    addPageButton('PREV', currentPage - 1, false, 'previous');
+    if (pageCount <= 9) {
+      for (let page = 1; page <= pageCount; page++) {
+        addPageButton(String(page), page, page === currentPage);
+      }
+    } else {
+      const visiblePages = [...new Set([
+        1, 2, 3, 4, currentPage,
+        pageCount - 3, pageCount - 2, pageCount - 1, pageCount
+      ])].sort((left, right) => left - right);
+      let previousPage = 0;
+      visiblePages.forEach(page => {
+        if (previousPage && page - previousPage > 1) addEllipsis();
+        addPageButton(String(page), page, page === currentPage);
+        previousPage = page;
+      });
+    }
+    addPageButton('NEXT', currentPage + 1, false, 'next');
   }
 
   exportButton?.addEventListener('click', () => {
@@ -172,7 +240,7 @@ window.IMS.pageFeatures.push(() => {
       .map(heading => heading.innerText.trim())
       .filter(heading => heading.toLowerCase() !== 'action');
     const visibleRows = [...table.rows]
-      .filter(row => !row.hidden && row.cells.length >= headings.length);
+      .filter(row => row.dataset.filteredOut !== 'true' && row.cells.length >= headings.length);
     if (!visibleRows.length) return showToast('There are no requests matching the current filters.');
     const escapeCell = value => {
       const text = String(value).replace(/[\r\n\t]+/g, ' — ').replace(/ {2,}/g, ' ').trim();
@@ -202,6 +270,14 @@ window.IMS.pageFeatures.push(() => {
   query?.addEventListener('input', update);
   office?.addEventListener('change', update);
   period?.addEventListener('change', update);
+  pagination?.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.paginationAction === 'previous') currentPage--;
+    else if (button.dataset.paginationAction === 'next') currentPage++;
+    else if (Number.isInteger(Number(button.dataset.page))) currentPage = Number(button.dataset.page);
+    renderPage();
+  });
   window.addEventListener('ims:records-updated', () => {
     refreshRequestForm();
     update();

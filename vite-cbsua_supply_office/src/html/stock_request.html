@@ -202,7 +202,10 @@
             </tbody>
           </table>
         </div>
-        <p class="text-sm text-cbsua-muted mt-4">Showing 1–4 of 6 requests · Sorted by newest request</p>
+        <div class="mt-4 flex flex-col gap-3 text-sm text-cbsua-muted sm:flex-row sm:items-center sm:justify-between">
+          <p id="requestPageSummary">Showing 1–4 of 4 requests · Sorted by newest request</p>
+          <nav id="requestPagination" class="flex flex-nowrap items-center justify-center gap-2 overflow-x-auto sm:justify-end" aria-label="Stock request pages"></nav>
+        </div>
       </div>
 
       <!-- Info Panel -->
@@ -302,6 +305,10 @@
               <label class="mb-2 block font-medium" for="requestIcsSpecifications">Item specifications *</label>
               <textarea id="requestIcsSpecifications" rows="2" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" data-classification-required="semi-expendable" placeholder="Describe the item and its identifying features"></textarea>
             </div>
+            <input id="requestIcsPurchaseOrderNumber" type="hidden" />
+            <input id="requestIcsPurchaseOrderDate" type="hidden" />
+            <input id="requestIcsIarNumber" type="hidden" />
+            <input id="requestIcsIarDate" type="hidden" />
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="mb-2 block font-medium" for="requestUsefulLife">Estimated useful life (years) *</label>
@@ -320,22 +327,6 @@
               <div>
                 <label class="mb-2 block font-medium" for="requestIcsDeliveryReceiptDate">DR Date</label>
                 <input id="requestIcsDeliveryReceiptDate" type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="mb-2 block font-medium" for="requestIcsPurchaseOrderNumber">P.O. Number</label>
-                <input id="requestIcsPurchaseOrderNumber" type="text" maxlength="80" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="mb-2 block font-medium" for="requestIcsPurchaseOrderDate">P.O. Date</label>
-                <input id="requestIcsPurchaseOrderDate" type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="mb-2 block font-medium" for="requestIcsIarNumber">IAR Number</label>
-                <input id="requestIcsIarNumber" type="text" maxlength="80" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-              </div>
-              <div>
-                <label class="mb-2 block font-medium" for="requestIcsIarDate">IAR Date</label>
-                <input id="requestIcsIarDate" type="date" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
               </div>
             </div>
             <p class="text-xs text-cbsua-muted">Unit cost is used to calculate the total cost on the ICS.</p>

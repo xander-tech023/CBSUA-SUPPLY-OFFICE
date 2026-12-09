@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     items.forEach(item => {
       const option = document.createElement('option');
       option.value = item.id;
-      option.textContent = `${item.name} (${item.id})`;
+      option.textContent = item.name;
       demandItemFilter.append(option);
     });
     if (items.length) {
