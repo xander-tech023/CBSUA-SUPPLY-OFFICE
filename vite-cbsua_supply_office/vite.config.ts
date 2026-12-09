@@ -30,6 +30,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 8080,
+      allowedHosts: [process.env.RAILWAY_PUBLIC_DOMAIN].filter(Boolean) as string[],
       proxy: {
         '/api': 'http://127.0.0.1:3001',
       },
