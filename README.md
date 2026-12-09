@@ -70,7 +70,15 @@ Tailwind CSS, Poppins, React, ReactDOM, and Chart.js are bundled locally. The mo
 
 The Worker serves the Vite frontend from `vite-cbsua_supply_office/dist` and runs the existing Express API for `/api/*` requests. The [Wrangler configuration](./wrangler.jsonc) routes API requests to the Worker and uses SPA fallback for the UI routes.
 
-Layerbase is a MySQL-compatible database, so connect it through Cloudflare Hyperdrive. Create a Hyperdrive configuration using the Layerbase MySQL connection URL, then replace the placeholder `hyperdrive[].id` in `wrangler.jsonc` with its ID. Keep the database credentials inside Hyperdrive; do not put the connection URL in the Wrangler file.
+Layerbase is a MySQL-compatible database, so connect it through Cloudflare Hyperdrive. In PowerShell, create a Hyperdrive configuration using the Layerbase MySQL connection URL, then replace the placeholder `hyperdrive[].id` in `wrangler.jsonc` with the ID Wrangler returns:
+
+```powershell
+$connectionString = Read-Host "Layerbase MySQL connection URL"
+npx wrangler hyperdrive create cbsua-supply-office-db --connection-string="$connectionString"
+Remove-Variable connectionString
+```
+
+Use the URL supplied by Layerbase, including its database name and credentials. URL-encode any reserved characters in the username or password. Do not paste the connection URL into chat, commit it, or put it in `wrangler.jsonc`. The `\` line continuation used by Bash does not work in PowerShell; run the command on one line as shown.
 
 This deployment requires the Workers Paid plan: Cloudflare Free allows only 10 ms of CPU time per request, which is not sufficient for this app's bcrypt password verification and hashing. Paid Workers provide a 30-second default CPU limit.
 
