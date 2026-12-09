@@ -605,8 +605,8 @@ export const pageDocuments: Record<string, string> = {
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="mb-2 block font-medium" for="requestParPropertyNumber">Property Number</label>
-                <input id="requestParPropertyNumber" type="text" maxlength="80" placeholder="PAR-2026-12-001" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-                <p class="mt-1 text-xs text-cbsua-muted">Suggested format: PAR-2026-12-001</p>
+                <input id="requestParPropertyNumber" type="text" maxlength="80" placeholder="Generated when submitted" readonly class="w-full rounded-lg border border-cbsua-border bg-gray-50 px-4 py-2.5" />
+                <p class="mt-1 text-xs text-cbsua-muted">Assigned automatically when the request is submitted.</p>
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestParDateAcquired">Date Acquired</label>
@@ -2904,8 +2904,8 @@ export const pageDocuments: Record<string, string> = {
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="mb-2 block font-medium" for="requestParPropertyNumber">Property Number</label>
-                <input id="requestParPropertyNumber" type="text" maxlength="80" placeholder="PAR-2026-12-001" class="w-full rounded-lg border border-cbsua-border px-4 py-2.5" />
-                <p class="mt-1 text-xs text-cbsua-muted">Suggested format: PAR-2026-12-001</p>
+                <input id="requestParPropertyNumber" type="text" maxlength="80" placeholder="Generated when submitted" readonly class="w-full rounded-lg border border-cbsua-border bg-gray-50 px-4 py-2.5" />
+                <p class="mt-1 text-xs text-cbsua-muted">Assigned automatically when the request is submitted.</p>
               </div>
               <div>
                 <label class="mb-2 block font-medium" for="requestParDateAcquired">Date Acquired</label>

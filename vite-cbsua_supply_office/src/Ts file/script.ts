@@ -636,6 +636,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     dialogActions.replaceChildren();
     confirmationAction = null;
     setDialogWide(false);
+    dialogPanel.classList.remove('w-fit');
+    dialogPanel.classList.add('w-full');
     if (dialogOpener?.isConnected) dialogOpener.focus();
     dialogOpener = null;
   }
@@ -1111,7 +1113,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     dialogContent.replaceChildren();
     dialogContent.className = 'ims-dialog-content mt-4 space-y-4 text-sm text-gray-600 dark:text-gray-300';
     dialogActions.replaceChildren();
-    setDialogWide(true);
+    setDialogWide(view !== 'signout');
+    dialogPanel.classList.toggle('w-fit', view === 'signout');
+    dialogPanel.classList.toggle('w-full', view !== 'signout');
 
     if (view === 'account') renderProfileAccount(dialogContent);
     if (view === 'settings') renderProfileSettings(dialogContent);
@@ -1714,7 +1718,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           const supplier = getLocalRecords('suppliers').find(entry => entry.id === supplierId);
           if (supplierId && !supplier) return showToast('Choose a valid active supplier.');
           classificationDetails.supplier = supplier?.name || '';
-          classificationDetails.propertyNumber = form.querySelector('#requestParPropertyNumber').value.trim();
           classificationDetails.dateAcquired = form.querySelector('#requestParDateAcquired').value;
           classificationDetails.amount = amount;
         }
@@ -1776,9 +1779,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (submitButton) submitButton.textContent = 'Submit request';
         closeModal();
         window.IMS.refreshPage();
-        return showToast(requestBeingEdited
+        const successMessage = requestBeingEdited
           ? `${savedRequest.id} updated successfully.`
-          : `${savedRequest.id} saved successfully as pending.`);
+          : `${savedRequest.id} saved successfully as pending.`;
+        const propertyNumber = classificationKey === 'fixed-asset'
+          ? savedRequest.classificationDetails?.propertyNumber
+          : '';
+        return showToast(propertyNumber
+          ? `${successMessage} Property Number: ${propertyNumber}.`
+          : successMessage);
       }
       if (form.id === 'supplierForm') {
         if (form.dataset.supplierLogoLoading) {
