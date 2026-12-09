@@ -1865,6 +1865,9 @@ function registerDatabaseApi(app, pool) {
   }));
 
   app.post('/api/auth/register', route(async (request, response) => {
+    if (String(request.body?.website || '').trim()) {
+      throw new ApiError(400, 'Request could not be processed.');
+    }
     const registration = validateRegistration(request.body || {});
     const accountId = await withTransaction(pool, async connection => {
       const [verifications] = await connection.execute(

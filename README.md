@@ -1,42 +1,56 @@
--- Active: 1795763693130@@127.0.0.1@3306@cbsua_supply_office
 # CBSUA Supply Office Inventory Management System
+
+## Run locally (Windows)
+
+Install Node.js 20.19+ (or 22.12+) and start the MySQL/MariaDB service on `127.0.0.1:3306`. Then open PowerShell in the repository root and run:
+
+```powershell
+npm install
+npm start
+```
+
+The launcher builds the app, prompts for the database username and password, checks the connection, starts the API, and opens the website at `http://127.0.0.1:3001/`. Press Enter at the password prompt only if the database account has no password. On a first setup, it also prompts you to set the initial admin and staff login passwords. Keep the launcher/API console open while using the app; closing it stops the API.
 
 ## Database setup
 
 MariaDB Server is the database server; MySQL Workbench is only a client for managing and connecting to it. Start MariaDB Server and confirm that Workbench can connect. The app connects directly to MariaDB over IPv4 loopback at `127.0.0.1:3306` and uses the existing `cbsua_supply_office` database. The API creates missing tables and preserves existing tables and rows; it does not import browser-local records or accounts.
 
-For the easiest local setup, install dependencies once, then run the launcher from the repository root:
-
-```text
-npm install
-npm start
-```
-
-`npm start` runs the Windows terminal launcher (`npm run start:local` is also available). The launcher builds the frontend, prompts for the MariaDB username and password without saving them to project files, tests the database login, and starts the API only after the database is ready. If the existing database has no initialized admin or staff password, it securely prompts you to set one. The application and REST API are served from the same origin at `http://127.0.0.1:3001/`. Press Enter at the MariaDB password prompt only if that account has no password.
-
-New account registration and password changes verify ownership of an `@cbsua.edu.ph` email address with a six-digit, expiring code. Before starting the app, copy `.env.example` to `.env` and set your email provider's SMTP host, port, username, password, and sender address. Set `EMAIL_OTP_SECRET` to a random secret of at least 32 characters (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). The API loads these values from `.env`; do not commit `.env` or share its secrets. The verification table is created automatically when the API starts.
+New account registration and password changes verify ownership of an `@cbsua.edu.ph` email address with a six-digit, expiring code. To enable email verification, copy `.env.example` to `.env` and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. Set `EMAIL_OTP_SECRET` to a random secret of at least 32 characters (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). Do not commit `.env` or share its secrets. The verification table is created automatically when the API starts.
 
 The API also supports manual MariaDB configuration with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. For an intentionally blank database password, set `DB_PASSWORD_CONFIGURED=1` as well. When setting up a new database without existing admin or staff accounts, configure `ADMIN_PASSWORD` and `STAFF_PASSWORD` as strong, unique 12-64 character passwords containing at least one letter and number. Existing hashed account passwords are left unchanged. The API hashes passwords and stores only hashed, expiring session tokens. The browser does not keep business records, account credentials, or sessions in local storage.
 
 ## Run the application
 
-For normal use, run `npm run start:local`; it builds the TypeScript Express API and frontend, then serves the UI from the API. To run the API manually, build both projects first and then start the API from the repository root after setting the database environment variables.
+For normal use, `npm start` (or `npm run start:local`) builds the TypeScript Express API and frontend, then serves the UI and API together. To run the API manually, set the database environment variables, then run these commands from the repository root:
 
 ```powershell
 npm run build
 npm run api
 ```
 
-For frontend development with hot reload, run the API and Vite in separate terminals. Vite proxies same-origin `/api` requests to the API:
+For frontend development with hot reload, run the API and Vite in separate PowerShell terminals. In the first terminal, from the repository root:
 
 ```powershell
-cd vite-cbsua_supply_office
-npm run dev -- --host 0.0.0.0 --port 5173
+npm run api
 ```
+
+In the second terminal, also from the repository root:
+
+```powershell
+npm --prefix vite-cbsua_supply_office run dev -- --host 127.0.0.1 --port 5173
+```
+
+Open `http://127.0.0.1:5173/`. Vite proxies `/api` requests to the API on port `3001`. Stop both processes with Ctrl+C when finished.
 
 To open the app on another device on the same trusted Wi-Fi/LAN, use the LAN URL printed by the launcher (for example, `http://192.168.1.20:3001/`). Sign in separately on each device; inventory and transactions are read from the same MariaDB database through the REST API. If Windows Firewall prompts, allow access on a private network. Do not expose the development server or an unencrypted HTTP deployment to the public internet.
 
 The REST API uses relative `/api` URLs, so the browser talks to the same host serving the UI; no device needs to connect to `localhost` on another device. Build the full app from the repository root with `npm run build`; the API serves the built files from `vite-cbsua_supply_office/dist`.
+
+The page markup is consolidated in [page-markup.tsx](./vite-cbsua_supply_office/src/page-markup.tsx) and rendered by [App.tsx](./vite-cbsua_supply_office/src/App.tsx). Existing `/src/html/*.html` page URLs remain supported.
+
+If an old server returns `Cannot GET /src/html/...` after an update, run `npm start` again from the repository root. If port 3001 is occupied, the launcher asks before stopping its listener; confirm only if it is the old Supply Office API. Node does not reload after a build. Open the URL printed by the launcher and refresh any `/src/html/*.html` page to verify it stays available.
+
+The login page includes Privacy Policy and Terms pages, a cookie notice, and a custom 404 page. The notice explains that essential session cookies are used and analytics are not currently active. The app does not load analytics trackers. Keep database, SMTP, and OTP secrets in server-side environment variables; never prefix secrets with `VITE_`. The Vite build rejects sensitive `VITE_` variable names, and server-side rate limits and a registration honeypot reduce automated sign-in, email-code, and account-creation spam.
 
 If login reports that the web server returned an error instead of a REST API response, make sure the API is running and open the URL printed by `npm run start:local` (normally `http://127.0.0.1:3001/`). Opening the UI directly through Apache or Vite without a running API does not connect it to the database. For Vite development, start `npm run api` from the repository root in a separate terminal with the database environment variables configured.
 
@@ -62,7 +76,7 @@ Tailwind CSS, Poppins, React, ReactDOM, and Chart.js are bundled locally. The mo
 
 The application runs as a Node.js/Express server that serves both the built frontend and the REST API from the same origin. Deploy it on an AWS service that supports a long-running Node.js process and HTTPS, with a managed MariaDB database such as Amazon RDS for MariaDB. Configure the AWS service to build with `npm ci --include=dev` and `npm run build`, then start with `npm run api`. The service must pass its assigned port through the `PORT` environment variable and route frontend and `/api/*` requests to the same process.
 
-Set the database connection values (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) in the AWS service's secret/environment configuration. Enable database TLS with `DB_SSL=1` and set `DB_SSL_CA` when the database provider requires a custom CA. Set the SMTP values (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) and a random `EMAIL_OTP_SECRET` of at least 32 characters so email verification and password reset work. Set `PUBLIC_APP_URL` to the public HTTPS URL for QR scanner links. Keep production credentials in AWS Secrets Manager or another secure secret store, not in Git.
+Set the database connection values (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`) in the AWS service's secret/environment configuration. Enable database TLS with `DB_SSL=1` and set `DB_SSL_CA` when the database provider requires a custom CA. Set the SMTP values (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) and a random `EMAIL_OTP_SECRET` of at least 32 characters so email verification and password reset work. Set `PUBLIC_APP_URL` to the public HTTPS URL for QR scanner links. Keep production credentials in AWS Secrets Manager or another secure secret store, not in Git.
 
 Before starting the service against a new database, run `npm run db:bootstrap` once with `ADMIN_PASSWORD` and `STAFF_PASSWORD` set to strong, unique values. The API initializes schema objects during startup, so its database account must have the schema permissions required by that initialization. For an existing production database that was bootstrapped before quarterly limits became editable, run [20261206_office_quarterly_limits.sql](./database/migrations/20261206_office_quarterly_limits.sql) once before deploying.
 

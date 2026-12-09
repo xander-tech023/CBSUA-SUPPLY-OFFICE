@@ -146,7 +146,8 @@ window.IMS = window.IMS || {};
       office,
       email,
       password,
-      acceptedTerms: registration.acceptedTerms === true
+      acceptedTerms: registration.acceptedTerms === true,
+      website: String(registration.website || '').trim()
     };
   }
 

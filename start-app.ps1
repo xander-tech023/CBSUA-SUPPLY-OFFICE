@@ -41,6 +41,34 @@ if (-not $hasFrontendDependencies) {
 }
 
 $null = Get-Command npm.cmd -ErrorAction Stop
+$activeApiListeners = @(Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue)
+if ($activeApiListeners.Count -gt 0) {
+  $ownerIds = @($activeApiListeners | Select-Object -ExpandProperty OwningProcess -Unique)
+  $ownerIdList = $ownerIds -join ', '
+  $restartChoice = Read-Host "Port 3001 is already in use by process ID(s) $ownerIdList. Stop them and continue? (y/N)"
+  if ($restartChoice -notmatch '^(y|yes)$') {
+    throw "Port 3001 is still in use. Stop the existing server, then run npm start again."
+  }
+
+  foreach ($ownerId in $ownerIds) {
+    if (Get-Process -Id $ownerId -ErrorAction SilentlyContinue) {
+      Stop-Process -Id $ownerId -ErrorAction Stop
+    }
+  }
+
+  $portReleased = $false
+  for ($attempt = 0; $attempt -lt 10; $attempt++) {
+    if (@(Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue).Count -eq 0) {
+      $portReleased = $true
+      break
+    }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $portReleased) {
+    throw 'Port 3001 is still in use after stopping the existing process. Stop the remaining listener and try again.'
+  }
+}
+
 Write-Host 'Building the application and Express API...'
 & npm.cmd --prefix $repositoryRoot run build
 if ($LASTEXITCODE -ne 0) {

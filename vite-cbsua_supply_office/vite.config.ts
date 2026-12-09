@@ -1,42 +1,43 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url))
 
-export default defineConfig({
-  plugins: [react()],
-  build: {
-    outDir: process.env.VERCEL === '1'
-      ? resolve(projectRoot, '../public')
-      : resolve(projectRoot, 'dist'),
-    emptyOutDir: process.env.VERCEL === '1' ? true : undefined,
-    rollupOptions: {
-      input: {
-        index: resolve(projectRoot, 'index.html'),
-        login: resolve(projectRoot, 'src/html/index.html'),
-        dashboard: resolve(projectRoot, 'src/html/dashboard.html'),
-        end_user_dashboard: resolve(projectRoot, 'src/html/end_user_dashboard.html'),
-        asset_scanner: resolve(projectRoot, 'src/html/asset_scanner.html'),
-        inventory: resolve(projectRoot, 'src/html/inventory.html'),
-        issue_supply: resolve(projectRoot, 'src/html/issue_supply.html'),
-        navigation: resolve(projectRoot, 'src/html/navigation.html'),
-        offices: resolve(projectRoot, 'src/html/offices.html'),
-        receive_stock: resolve(projectRoot, 'src/html/receive_stock.html'),
-        stock_request: resolve(projectRoot, 'src/html/stock_request.html'),
-        suppliers: resolve(projectRoot, 'src/html/suppliers.html'),
+export default defineConfig(({ mode }) => {
+  const publicEnvironment = loadEnv(mode, projectRoot, 'VITE_')
+  const sensitivePublicKeys = Object.keys(publicEnvironment).filter(key =>
+    /(?:^|_)(?:SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY)(?:_|$)/i.test(key)
+  )
+  if (sensitivePublicKeys.length > 0) {
+    throw new Error(`Sensitive values cannot use the VITE_ prefix: ${sensitivePublicKeys.join(', ')}`)
+  }
+
+  return {
+    plugins: [react()],
+    envPrefix: 'VITE_',
+    build: {
+      outDir: process.env.VERCEL === '1'
+        ? resolve(projectRoot, '../public')
+        : resolve(projectRoot, 'dist'),
+      emptyOutDir: process.env.VERCEL === '1' ? true : undefined,
+      rollupOptions: {
+        input: [
+          resolve(projectRoot, 'index.html'),
+          resolve(projectRoot, '404.html')
+        ],
       },
     },
-  },
-  server: {
-    proxy: {
-      '/api': 'http://127.0.0.1:3001',
+    server: {
+      proxy: {
+        '/api': 'http://127.0.0.1:3001',
+      },
     },
-  },
-  preview: {
-    proxy: {
-      '/api': 'http://127.0.0.1:3001',
+    preview: {
+      proxy: {
+        '/api': 'http://127.0.0.1:3001',
+      },
     },
-  },
+  }
 })

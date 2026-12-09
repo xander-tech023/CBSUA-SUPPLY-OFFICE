@@ -605,6 +605,7 @@ export function initializeLogin() {
       position: document.getElementById('registerPosition').value.trim(),
       email,
       acceptedTerms: document.getElementById('acceptTerms').checked,
+      website: document.getElementById('registrationWebsite').value.trim(),
       password: registrationPassword.value
     };
 
