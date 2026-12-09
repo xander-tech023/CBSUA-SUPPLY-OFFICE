@@ -1458,7 +1458,10 @@ function hashEmailVerificationCode(secret, salt, code) {
 function createVerificationTransporter() {
   const host = String(process.env.SMTP_HOST || '').trim();
   const user = String(process.env.SMTP_USER || '').trim();
-  const password = process.env.SMTP_PASSWORD || '';
+  const configuredPassword = process.env.SMTP_PASSWORD || '';
+  const password = host.toLowerCase() === 'smtp.gmail.com'
+    ? configuredPassword.replace(/\s/g, '')
+    : configuredPassword;
   const from = String(process.env.SMTP_FROM || user).trim();
   const portValue = String(process.env.SMTP_PORT || '').trim();
   const port = portValue ? Number(portValue) : 587;
