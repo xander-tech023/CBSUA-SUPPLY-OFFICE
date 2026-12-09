@@ -11,6 +11,10 @@
     "deploy:cloudflare": "npm run build && wrangler deploy",
     "api": "npm run build:server && node server-dist/api-server.js",
     "db:bootstrap": "npm run build:server && node server-dist/database/bootstrap.js",
+    "security:configure": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\configure-security.ps1",
+    "backup:full": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\backup.ps1 -Mode Full",
+    "backup:binlogs": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\backup.ps1 -Mode BinaryLogs",
+    "backup:restore": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\restore.ps1",
     "start": "npm run start:local",
     "start:local": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\start-app.ps1",
     "seed:sample-allocations": "npm run build:server && node server-dist/database/seed-sample-office-allocations.js"

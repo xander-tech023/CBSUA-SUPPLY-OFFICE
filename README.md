@@ -48,7 +48,7 @@ The REST API uses relative `/api` URLs, so the browser talks to the same host se
 
 If login reports that the web server returned an error instead of a REST API response, make sure the API is running and open the URL printed by `npm run start:local` (normally `http://127.0.0.1:3001/`). Opening the UI directly through Apache or Vite without a running API does not connect it to the database. For Vite development, start `npm run api` from the repository root in a separate terminal with the database environment variables configured.
 
-The database stores users, inventory items, categories, suppliers, requests, receipts, issuances, stock movements, request status history, password reset requests, campus PPMP item quantities, and office item allocations. Administrators and staff can set an item's campus PPMP quantity (Project Procurement Management Plan) and assign portions to offices—for example, a 700-box campus PPMP can include a 40-box annual allocation for Auxiliary, split into 10 boxes per quarter. Staff can also review stock requests and password reset requests. Requests are checked against both the office's quarterly and annual allocation. Pending, approved, and issued requests count; rejected and cancelled requests do not. Office dashboards show allocation and usage.
+The database stores users, inventory items, categories, suppliers, requests, receipts, issuances, stock movements, request status history, password reset requests, campus PPMP item quantities, and office item allocations. Administrators set an item's campus PPMP quantity (Project Procurement Management Plan) and assign portions to offices—for example, a 700-box campus PPMP can include a 40-box annual allocation for Auxiliary, split into 10 boxes per quarter. Administrators approve or reject stock requests and password reset requests; staff receive and issue approved supplies and manage inventory operations. Requests are checked against both the office's quarterly and annual allocation. Pending, approved, and issued requests count; rejected and cancelled requests do not. Office dashboards show allocation and usage.
 
 Inventory is marked low stock when its on-hand quantity is at or below 25% of its starting quantity. Existing items are migrated using their earliest recorded opening movement when available; otherwise, their current quantity becomes the baseline. If an item has no starting quantity, its first receipt initializes the baseline. Later receipts do not change it.
 
@@ -81,5 +81,35 @@ Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`,
 ```powershell
 npm run deploy:cloudflare
 ```
+
+## Security and backup controls
+
+After the schema and stored procedures are installed, configure database-level accounts and grants:
+
+```powershell
+npm run security:configure
+```
+
+The command prompts for the root account password and for unique passwords for `cbsua_admin`, `cbsua_staff`, and `cbsua_user`. Passwords are not written to source files or `.env`. The script applies [database/security.sql](./database/security.sql), revokes the staff and end-user accounts' previous privileges, and then grants only the privileges defined for those roles.
+
+Create a compressed full backup and keep the latest seven local daily dumps:
+
+```powershell
+npm run backup:full
+```
+
+Backups are written under `backups/daily`. Use the database account password when prompted. To archive hourly binary logs, enable MySQL binary logging, pass the server log directory, and run:
+
+```powershell
+npm run backup:binlogs -- -BinaryLogDirectory "C:\MySQL\Logs"
+```
+
+Restore a full dump into an existing or newly created database:
+
+```powershell
+npm run backup:restore -- -FullBackup "C:\path\to\backups\daily\cbsua_supply_office_20261207_230000.sql.gz"
+```
+
+The restore command recreates the target database, decompresses the dump in a temporary file, and imports it. Verify application login, table counts, procedures, inventory balances, and recent transactions after every restore. Point-in-time recovery also requires the complete binary-log sequence from the full dump timestamp through the desired recovery time.
 
 The Worker opens a MySQL connection for each API request; Hyperdrive manages the database-side connection pool. Its API and frontend share the same origin, preserving the app's session cookies and same-origin request checks.
