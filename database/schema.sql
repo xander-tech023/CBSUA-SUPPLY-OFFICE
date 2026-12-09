@@ -4,6 +4,7 @@ CREATE DATABASE IF NOT EXISTS cbsua_supply_office
 
 USE cbsua_supply_office;
 
+-- 1 offices
 CREATE TABLE IF NOT EXISTS offices (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   office_code VARCHAR(20) NOT NULL,
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS offices (
   UNIQUE KEY uq_offices_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 2 users
 CREATE TABLE IF NOT EXISTS users (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   username VARCHAR(30) NOT NULL,
@@ -40,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT fk_users_office FOREIGN KEY (office_id) REFERENCES offices (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 3 user_sessions
 CREATE TABLE IF NOT EXISTS user_sessions (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,
@@ -52,6 +55,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   CONSTRAINT fk_user_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 4 email_verifications
 CREATE TABLE IF NOT EXISTS email_verifications (
   email VARCHAR(254) NOT NULL,
   code_hash CHAR(64) DEFAULT NULL,
@@ -64,6 +68,7 @@ CREATE TABLE IF NOT EXISTS email_verifications (
   KEY idx_email_verifications_expiry (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 5 item_categories
 CREATE TABLE IF NOT EXISTS item_categories (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   category_code VARCHAR(20) NOT NULL,
@@ -75,6 +80,7 @@ CREATE TABLE IF NOT EXISTS item_categories (
   UNIQUE KEY uq_item_categories_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 6 suppliers
 CREATE TABLE IF NOT EXISTS suppliers (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   supplier_code VARCHAR(30) NOT NULL,
@@ -93,6 +99,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
   UNIQUE KEY uq_suppliers_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 7 inventory_items
 CREATE TABLE IF NOT EXISTS inventory_items (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   item_code VARCHAR(30) NOT NULL,
@@ -125,6 +132,7 @@ CREATE TABLE IF NOT EXISTS inventory_items (
   CONSTRAINT fk_inventory_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 8stock_requests
 CREATE TABLE IF NOT EXISTS stock_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   request_code VARCHAR(40) NOT NULL,
@@ -173,6 +181,7 @@ CREATE TABLE IF NOT EXISTS stock_requests (
   CONSTRAINT fk_requests_reviewer FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 9 item_annual_request_budgets
 CREATE TABLE IF NOT EXISTS item_annual_request_budgets (
   item_id BIGINT UNSIGNED NOT NULL,
   allocation_year SMALLINT UNSIGNED NOT NULL,
@@ -188,6 +197,7 @@ CREATE TABLE IF NOT EXISTS item_annual_request_budgets (
   CONSTRAINT fk_item_request_budget_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 10 office_item_request_quotas
 CREATE TABLE IF NOT EXISTS office_item_request_quotas (
   office_id BIGINT UNSIGNED NOT NULL,
   item_id BIGINT UNSIGNED NOT NULL,
@@ -202,6 +212,7 @@ CREATE TABLE IF NOT EXISTS office_item_request_quotas (
   CONSTRAINT fk_office_item_request_quota_user FOREIGN KEY (updated_by) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 11 stock_receipts
 CREATE TABLE IF NOT EXISTS stock_receipts (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   receipt_code VARCHAR(40) NOT NULL,
@@ -228,6 +239,7 @@ CREATE TABLE IF NOT EXISTS stock_receipts (
   CONSTRAINT fk_receipts_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 12 stock_issuances
 CREATE TABLE IF NOT EXISTS stock_issuances (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   issuance_code VARCHAR(40) NOT NULL,
@@ -253,6 +265,7 @@ CREATE TABLE IF NOT EXISTS stock_issuances (
   CONSTRAINT fk_issuances_request FOREIGN KEY (request_id) REFERENCES stock_requests (id) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 13 stock_movements
 CREATE TABLE IF NOT EXISTS stock_movements (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   item_id BIGINT UNSIGNED NOT NULL,
@@ -275,6 +288,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   CONSTRAINT fk_movements_user FOREIGN KEY (performed_by) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 14 request_status_history
 CREATE TABLE IF NOT EXISTS request_status_history (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   request_id BIGINT UNSIGNED NOT NULL,
@@ -290,6 +304,7 @@ CREATE TABLE IF NOT EXISTS request_status_history (
   CONSTRAINT fk_request_history_user FOREIGN KEY (changed_by) REFERENCES users (id) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 15 password_reset_requests
 CREATE TABLE IF NOT EXISTS password_reset_requests (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,
