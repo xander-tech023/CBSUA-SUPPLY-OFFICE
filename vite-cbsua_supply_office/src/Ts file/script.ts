@@ -13,8 +13,7 @@ try {
   // Let the regular preference initializer handle invalid or unavailable storage.
 }
 document.addEventListener('DOMContentLoaded', async () => {
-  if (currentPage === 'index.html' || currentPage === 'navigation.html'
-    || currentPage === 'asset_scanner.html') return;
+  if (currentPage === 'index.html' || currentPage === 'asset_scanner.html') return;
 
   let currentUser;
   try {
@@ -46,7 +45,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       : 'An unexpected error occurred while connecting to the database.';
     const instructions = document.createElement('p');
     instructions.className = 'mt-2 text-sm';
-    instructions.textContent = 'Restart the app with "npm run start:local" from the repository root. If the error mentions a database connection, make sure MySQL is running and accessible.';
+    instructions.textContent = 'Restart the app with "npm run start:local" from the repository root. If the error mentions a database connection, check that the configured database is reachable and its credentials are valid.';
     message.append(heading, details, instructions);
     document.body.replaceChildren(message);
     return;

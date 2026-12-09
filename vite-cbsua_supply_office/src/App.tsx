@@ -26,7 +26,6 @@ const pageModules: Record<string, string[]> = {
   'index.html': ['records', 'accounts', 'script', 'form-validation', 'login'],
   'inventory.html': ['records', 'accounts', 'script', 'form-validation', 'inventory'],
   'issue_supply.html': ['records', 'accounts', 'script', 'form-validation', 'issue-supply'],
-  'navigation.html': ['records', 'accounts', 'script', 'form-validation'],
   'offices.html': ['records', 'accounts', 'script', 'form-validation'],
   'privacy.html': [],
   'receive_stock.html': ['records', 'accounts', 'script', 'form-validation', 'receive-stock'],

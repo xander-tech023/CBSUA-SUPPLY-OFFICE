@@ -43,7 +43,6 @@ const staticPageNames = new Set([
   'index.html',
   'inventory.html',
   'issue_supply.html',
-  'navigation.html',
   'offices.html',
   'privacy.html',
   'receive_stock.html',
