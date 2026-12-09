@@ -1,3 +1,9 @@
+CREATE DATABASE IF NOT EXISTS cbsua_supply_office
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+USE cbsua_supply_office;
+
 CREATE TABLE IF NOT EXISTS offices (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   office_code VARCHAR(20) NOT NULL,

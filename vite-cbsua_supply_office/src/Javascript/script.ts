@@ -1607,6 +1607,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('submit', async event => {
       const form = event.target;
       if (form.id === 'loginForm' || form.id === 'officeQuotaForm'
+        || form.id === 'addCategoryForm'
         || form.matches('[data-profile-form]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
