@@ -48,9 +48,9 @@ window.IMS.pageFeatures.push(() => {
   const supplierFilter = selects[1];
   const card = table.closest('.stat-card');
   const tableViewport = table.closest('.overflow-x-auto');
-  const pagination = card?.querySelector('.flex.gap-2');
+  const pagination = card?.querySelector('nav[aria-label="Inventory pages"]');
   const summary = card?.querySelector('p');
-  const pageSummary = card?.querySelector('.flex.justify-between > p');
+  const pageSummary = card?.querySelector('#inventoryPageSummary');
   const pageSize = 3;
   let currentPage = 1;
   let statusFilter = '';
@@ -153,7 +153,9 @@ window.IMS.pageFeatures.push(() => {
           .reduce((total, height) => total + height, 0);
         tallestPageHeight = Math.max(tallestPageHeight, pageHeight);
       }
-      tableViewport.style.minHeight = `${Math.ceil(headerHeight + tallestPageHeight + 2)}px`;
+      const stableHeight = `${Math.ceil(headerHeight + tallestPageHeight + 8)}px`;
+      tableViewport.style.height = stableHeight;
+      tableViewport.style.minHeight = stableHeight;
     }
 
     const firstItem = matchingRows.length ? (currentPage - 1) * pageSize + 1 : 0;
@@ -164,19 +166,19 @@ window.IMS.pageFeatures.push(() => {
     }
     if (pageSummary) pageSummary.textContent = `Showing ${firstItem}–${lastItem} of ${matchingRows.length} items`;
     if (!pagination) return;
-    const pageButtonClass = 'min-w-10 rounded-lg border border-cbsua-border px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50';
+    const pageButtonClass = 'min-w-8 px-2 py-1.5 text-sm font-medium text-cbsua-primary hover:text-green-800 disabled:cursor-not-allowed disabled:opacity-40';
     const addPageButton = (label, page, active = false, action = '') => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = pageButtonClass;
       button.textContent = label;
       button.dataset.page = String(page);
+      button.setAttribute('aria-label', action === 'previous' ? 'Previous page'
+        : action === 'next' ? 'Next page' : `Page ${page}`);
       if (action) button.dataset.paginationAction = action;
       if (active) {
-        button.classList.add('bg-cbsua-primary', 'text-white');
+        button.classList.add('border-b-2', 'border-cbsua-primary', 'font-bold');
         button.setAttribute('aria-current', 'page');
-      } else {
-        button.classList.add('bg-white');
       }
       button.disabled = (action === 'previous' && currentPage === 1)
         || (action === 'next' && currentPage === pageCount);
@@ -184,24 +186,30 @@ window.IMS.pageFeatures.push(() => {
     };
     const addEllipsis = () => {
       const ellipsis = document.createElement('span');
-      ellipsis.className = 'px-1 text-cbsua-muted';
+      ellipsis.className = 'px-1 text-cbsua-text';
       ellipsis.textContent = '…';
       ellipsis.setAttribute('aria-hidden', 'true');
       pagination.append(ellipsis);
     };
     pagination.replaceChildren();
-    addPageButton('Previous', currentPage - 1, false, 'previous');
-    const middleStart = Math.min(currentPage, Math.max(1, pageCount - 1));
-    const visiblePages = [...new Set([1, middleStart, middleStart + 1, pageCount])]
-      .filter(page => page >= 1 && page <= pageCount)
-      .sort((left, right) => left - right);
-    let previousPage = 0;
-    visiblePages.forEach(page => {
-      if (previousPage && page - previousPage > 1) addEllipsis();
-      addPageButton(String(page), page, page === currentPage);
-      previousPage = page;
-    });
-    addPageButton('Next', currentPage + 1, false, 'next');
+    addPageButton('PREV', currentPage - 1, false, 'previous');
+    if (pageCount <= 9) {
+      for (let page = 1; page <= pageCount; page++) {
+        addPageButton(String(page), page, page === currentPage);
+      }
+    } else {
+      const visiblePages = [...new Set([
+        1, 2, 3, 4, currentPage,
+        pageCount - 3, pageCount - 2, pageCount - 1, pageCount
+      ])].sort((left, right) => left - right);
+      let previousPage = 0;
+      visiblePages.forEach(page => {
+        if (previousPage && page - previousPage > 1) addEllipsis();
+        addPageButton(String(page), page, page === currentPage);
+        previousPage = page;
+      });
+    }
+    addPageButton('NEXT', currentPage + 1, false, 'next');
   }
 
   function update() {
@@ -518,15 +526,30 @@ window.IMS.pageFeatures.push(() => {
   categoryForm.addEventListener('submit', async event => {
     event.preventDefault();
     event.stopPropagation();
-    if (!validateCategoryName() || !categoryForm.reportValidity()) return;
+    if (!validateCategoryName()) {
+      window.IMS.showToast(categoryNameInput.validationMessage);
+      return;
+    }
 
+    const submitButton = categoryForm.querySelector('button[type="submit"]');
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = 'Saving...';
+    }
     const name = categoryNameInput.value.trim();
-    const category = await window.IMS.saveRecord('categories', { name });
-    if (!category) return;
-    loadCategories();
-    addCategoryOption(category);
-    closeCategoryModal();
-    window.IMS.showToast(`${category.id} — ${name} added successfully.`);
+    try {
+      const category = await window.IMS.saveRecord('categories', { name });
+      if (!category) return;
+      loadCategories();
+      addCategoryOption(category);
+      closeCategoryModal();
+      window.IMS.showToast(`${category.id} — ${name} added successfully.`);
+    } finally {
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = 'Save category';
+      }
+    }
   });
   window.addEventListener('ims:records-updated', loadCategories);
   refreshSuppliers();

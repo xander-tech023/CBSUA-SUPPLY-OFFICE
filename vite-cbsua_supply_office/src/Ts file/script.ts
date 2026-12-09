@@ -480,6 +480,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     addClasses('input:not([type="checkbox"]):not([type="file"]), select, textarea', 'dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100');
   }
 
+  function applyProfileImage(element, avatarData) {
+    if (!element) return;
+    if (avatarData) {
+      element.style.backgroundImage = `url("${avatarData}")`;
+      element.style.backgroundPosition = 'center';
+      element.style.backgroundSize = 'cover';
+      element.style.color = 'transparent';
+    } else {
+      element.style.removeProperty('background-image');
+      element.style.removeProperty('background-position');
+      element.style.removeProperty('background-size');
+      element.style.removeProperty('color');
+    }
+  }
+
   // Build sidebar
   function buildSidebar() {
     const sidebar = document.querySelector('aside'), main = document.querySelector('main');
@@ -537,7 +552,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     const initials = createElement('span', 'grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cbsua-primary text-sm font-semibold text-white');
     initials.dataset.profileInitials = '';
-    initials.textContent = currentUser.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    initials.textContent = currentUser.avatarData
+      ? ''
+      : currentUser.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+    applyProfileImage(initials, currentUser.avatarData);
     const identity = createElement('span', 'min-w-0 flex-1');
     const identityName = createElement('span', 'block truncate text-sm font-medium', currentUser.name);
     identityName.dataset.profileName = '';
@@ -757,7 +775,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     accountForm.append(accountFeedback, saveProfile);
     accountForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!accountForm.reportValidity()) return;
       saveProfile.disabled = true;
       try {
         const user = await window.IMS.accounts.updateOwnProfile({
@@ -790,7 +807,110 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? 'Edit your own name, username, employee ID, and position. Your role and office assignment are managed by an administrator.'
         : 'Edit your own name, username, and employee ID. Your office assignment is managed by the Supply Office.'
     );
-    content.append(accountHeading, accountDescription, accountForm);
+    const avatarSection = createElement('div', 'flex flex-col gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700 sm:flex-row sm:items-center');
+    const avatarPreviewContainer = createElement('div', 'grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-cbsua-primary text-lg font-semibold text-white');
+    const avatarPreview = createElement('img', 'h-full w-full object-cover');
+    avatarPreview.alt = 'Profile image preview';
+    if (currentUser.avatarData) avatarPreview.src = currentUser.avatarData;
+    avatarPreview.hidden = !currentUser.avatarData;
+    const avatarFallback = createElement(
+      'span',
+      'grid h-16 w-16 place-items-center rounded-full',
+      currentUser.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+    );
+    avatarFallback.hidden = Boolean(currentUser.avatarData);
+    avatarPreviewContainer.append(avatarPreview, avatarFallback);
+
+    const avatarControls = createElement('div', 'min-w-0 flex-1');
+    const avatarLabel = createElement('label', 'mb-1 block font-medium text-gray-900 dark:text-gray-100', 'Profile image');
+    avatarLabel.htmlFor = 'ims-account-avatar';
+    const avatarInput = createElement('input', 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 file:mr-3 file:rounded-md file:border-0 file:bg-cbsua-light file:px-3 file:py-1 file:text-sm dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100');
+    avatarInput.id = 'ims-account-avatar';
+    avatarInput.type = 'file';
+    avatarInput.accept = 'image/png,image/jpeg,image/webp';
+    const avatarFeedback = createElement('p', 'mt-1 text-xs text-cbsua-muted');
+    avatarFeedback.textContent = 'PNG, JPEG, or WebP. Maximum file size: 2 MB.';
+    avatarFeedback.setAttribute('aria-live', 'polite');
+    avatarControls.append(avatarLabel, avatarInput, avatarFeedback);
+    const saveAvatar = createElement('button', 'self-start rounded-lg bg-cbsua-primary px-4 py-2 font-medium text-white hover:bg-green-700 sm:self-auto', 'Save profile image');
+    saveAvatar.type = 'button';
+    saveAvatar.disabled = true;
+    avatarSection.append(avatarPreviewContainer, avatarControls, saveAvatar);
+
+    let selectedAvatarData = '';
+    let avatarReadSequence = 0;
+    avatarInput.addEventListener('change', () => {
+      const readSequence = ++avatarReadSequence;
+      const file = avatarInput.files?.[0];
+      if (!file) return;
+      selectedAvatarData = '';
+      saveAvatar.disabled = true;
+      if (currentUser.avatarData) {
+        avatarPreview.src = currentUser.avatarData;
+        avatarPreview.hidden = false;
+        avatarFallback.hidden = true;
+      } else {
+        avatarPreview.hidden = true;
+        avatarFallback.hidden = false;
+      }
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+        avatarFeedback.className = 'mt-1 text-xs text-red-600';
+        avatarFeedback.textContent = 'Choose a PNG, JPEG, or WebP image.';
+        avatarInput.value = '';
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        avatarFeedback.className = 'mt-1 text-xs text-red-600';
+        avatarFeedback.textContent = 'Profile images must be 2 MB or smaller.';
+        avatarInput.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.addEventListener('load', () => {
+        if (readSequence !== avatarReadSequence) return;
+        if (typeof reader.result !== 'string') {
+          avatarFeedback.className = 'mt-1 text-xs text-red-600';
+          avatarFeedback.textContent = 'The selected image could not be read.';
+          return;
+        }
+        selectedAvatarData = reader.result;
+        avatarPreview.src = selectedAvatarData;
+        avatarPreview.hidden = false;
+        avatarFallback.hidden = true;
+        saveAvatar.disabled = false;
+        avatarFeedback.className = 'mt-1 text-xs text-cbsua-muted';
+        avatarFeedback.textContent = 'Image ready to save.';
+      });
+      reader.addEventListener('error', () => {
+        if (readSequence !== avatarReadSequence) return;
+        avatarFeedback.className = 'mt-1 text-xs text-red-600';
+        avatarFeedback.textContent = 'The selected image could not be read.';
+      });
+      reader.readAsDataURL(file);
+    });
+    saveAvatar.addEventListener('click', async () => {
+      if (!selectedAvatarData) return;
+      saveAvatar.disabled = true;
+      avatarInput.disabled = true;
+      avatarFeedback.className = 'mt-1 text-xs text-cbsua-muted';
+      avatarFeedback.textContent = 'Saving profile image...';
+      try {
+        currentUser = await window.IMS.accounts.updateOwnProfileAvatar(selectedAvatarData);
+        window.IMS.currentUser = currentUser;
+        selectedAvatarData = '';
+        avatarInput.value = '';
+        avatarFeedback.className = 'mt-1 text-xs text-green-700';
+        avatarFeedback.textContent = 'Your profile image was saved.';
+      } catch (error) {
+        avatarFeedback.className = 'mt-1 text-xs text-red-600';
+        avatarFeedback.textContent = error.message || 'Profile image could not be saved.';
+        saveAvatar.disabled = false;
+      } finally {
+        avatarInput.disabled = false;
+      }
+    });
+
+    content.append(accountHeading, accountDescription, avatarSection, accountForm);
 
     const passwordHeading = createElement('h3', 'border-t border-gray-200 pt-4 text-base font-semibold text-gray-900 dark:border-gray-700 dark:text-gray-100', 'Change password');
     const passwordForm = createElement('form', 'grid grid-cols-1 gap-4 sm:grid-cols-2');
@@ -823,7 +943,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     passwordForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!passwordForm.reportValidity()) return;
+      if (newPassword.value !== confirmPassword.value) {
+        passwordFeedback.className = 'text-xs text-red-600';
+        passwordFeedback.textContent = 'Passwords do not match.';
+        return;
+      }
       savePassword.disabled = true;
       try {
         await window.IMS.accounts.changePasswordFromSettings(currentPassword.value, newPassword.value);
@@ -1483,6 +1607,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('submit', async event => {
       const form = event.target;
       if (form.id === 'loginForm' || form.id === 'officeQuotaForm'
+        || form.id === 'addCategoryForm'
         || form.matches('[data-profile-form]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1661,10 +1786,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         const fields = [...form.querySelectorAll('input, select, textarea')];
         const emailField = fields[5];
-        emailField.setCustomValidity(emailField.value && !isValidContactEmail(emailField.value)
-          ? 'Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.'
-          : '');
-        if (!emailField.reportValidity()) return;
+        if (emailField.value && !isValidContactEmail(emailField.value)) {
+          return showToast('Enter a valid email address, such as name@gmail.com or name@cbsua.edu.ph.');
+        }
         const supplier = {
           id: fields[0].value.trim(), name: fields[1].value.trim(), category: fields[2].value.trim(),
           contact: fields[3].value.trim(), phone: fields[4].value.trim(), email: fields[5].value.trim(),
@@ -1674,9 +1798,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (getLocalRecords('suppliers').some(entry =>
           entry.id !== supplierBeingEdited
           && entry.name.toLowerCase() === supplier.name.toLowerCase())) {
-          fields[1].setCustomValidity('A supplier with this name already exists.');
-          fields[1].reportValidity();
-          return;
+          return showToast('A supplier with this name already exists.');
         }
         const savedSupplier = supplierBeingEdited
           ? await updateSupplier(supplierBeingEdited, supplier)
@@ -1767,11 +1889,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!item || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > requested) {
           return showToast(`Issue a whole-number quantity from 1 to ${requested}.`);
         }
+        let requestingEndUser;
+        try {
+          requestingEndUser = await window.IMS.accounts.findRequestingEndUser(request);
+        } catch (error) {
+          console.error('The request recipient could not be verified.', error);
+          const detail = error instanceof Error ? error.message : 'Please try again.';
+          return showToast(`Could not verify the end user for this request: ${detail}`);
+        }
+        if (!requestingEndUser?.name) {
+          return showToast('The end user for this request could not be verified. No issuance was recorded.');
+        }
         if (!document.querySelector('#issueConfirmed').checked) return showToast('Confirm the recipient and physical quantity before issuing.');
         const issuance = {
           id: nextRecordId('issuances', `ISS-${new Date().getFullYear()}-`, 0), requestId,
           itemId, itemName: item.name, quantity,
-          office: request.office, recipient: form.querySelector('#issueRecipient').value,
+          office: request.office, recipient: requestingEndUser.name,
           recipientEmployeeId: request.employeeId || '',
           date: form.querySelector('#issueDate').value, handledBy: `${currentUser.name} — ${currentUser.title}`,
           remarks: form.querySelector('textarea')?.value.trim() || ''
@@ -1805,7 +1938,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const profileAvatar = document.querySelector('[data-profile-avatar]');
     if (profileAvatar) {
       const initials = profileAvatar.querySelector('[data-profile-initials]');
-      if (initials) initials.textContent = user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+      if (initials) {
+        initials.textContent = user.avatarData
+          ? ''
+          : user.name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
+        applyProfileImage(initials, user.avatarData);
+      }
       const identityName = profileAvatar.querySelector('[data-profile-name]');
       const identityEmail = profileAvatar.querySelector('[data-profile-email]');
       if (identityName) identityName.textContent = user.name;

@@ -70,7 +70,8 @@ function renderAsset(asset) {
     ['IAR date', formatAssetDate(asset.iarDate)],
     ['Fund Cluster', asset.fundCluster],
     ['Issued on', formatAssetDate(asset.issuedOn)],
-    ['Issuance reference', asset.issuanceReference]
+    ['Material requisition', asset.materialRequisition || asset.issuanceReference],
+    ['Requesting Employee', asset.requestingEmployee]
   ];
 
   document.getElementById('assetDocumentType').textContent = `${asset.documentType} · ${asset.classification || 'Asset'}`;

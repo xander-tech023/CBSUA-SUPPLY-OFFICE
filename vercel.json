@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/src/html/asset_scanner.html", "destination": "/index.html" },
+    { "source": "/src/html/dashboard.html", "destination": "/index.html" },
+    { "source": "/src/html/end_user_dashboard.html", "destination": "/index.html" },
+    { "source": "/src/html/index.html", "destination": "/index.html" },
+    { "source": "/src/html/inventory.html", "destination": "/index.html" },
+    { "source": "/src/html/issue_supply.html", "destination": "/index.html" },
+    { "source": "/src/html/navigation.html", "destination": "/index.html" },
+    { "source": "/src/html/offices.html", "destination": "/index.html" },
+    { "source": "/src/html/privacy.html", "destination": "/index.html" },
+    { "source": "/src/html/receive_stock.html", "destination": "/index.html" },
+    { "source": "/src/html/stock_request.html", "destination": "/index.html" },
+    { "source": "/src/html/suppliers.html", "destination": "/index.html" },
+    { "source": "/src/html/terms.html", "destination": "/index.html" }
+  ]
+}

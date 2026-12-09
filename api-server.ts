@@ -32,8 +32,25 @@ const assetFields = [
   'iarDate',
   'fundCluster',
   'issuedOn',
-  'issuanceReference'
+  'issuanceReference',
+  'materialRequisition',
+  'requestingEmployee'
 ];
+const staticPageNames = new Set([
+  'asset_scanner.html',
+  'dashboard.html',
+  'end_user_dashboard.html',
+  'index.html',
+  'inventory.html',
+  'issue_supply.html',
+  'navigation.html',
+  'offices.html',
+  'privacy.html',
+  'receive_stock.html',
+  'stock_request.html',
+  'suppliers.html',
+  'terms.html'
+]);
 
 function getLanIPv4Address() {
   const addresses = Object.values(os.networkInterfaces())
@@ -141,11 +158,14 @@ function createApplication(
     next();
   });
   const standardJsonParser = express.json({ limit: '8kb' });
+  const profileImageJsonParser = express.json({ limit: '3mb' });
   const recordMutationJsonParser = express.json({ limit: '14mb' });
   app.use((request, response, next) => {
     const parser = request.method === 'POST' && request.path === '/api/records/mutation'
       ? recordMutationJsonParser
-      : standardJsonParser;
+      : request.method === 'PUT' && request.path === '/api/accounts/me/avatar'
+        ? profileImageJsonParser
+        : standardJsonParser;
     parser(request, response, next);
   });
   app.use('/api', (request, response, next) => {
@@ -168,10 +188,26 @@ function createApplication(
     30,
     'Too many authentication attempts. Please wait before trying again.'
   );
+  const loginRateLimiter = createJsonRateLimiter(
+    10,
+    'Too many sign-in attempts. Please wait 15 minutes before trying again.'
+  );
+  const emailVerificationRateLimiter = createJsonRateLimiter(
+    3,
+    'Too many verification code requests. Please wait 15 minutes before trying again.'
+  );
+  const publicActionRateLimiter = createJsonRateLimiter(
+    5,
+    'Too many account requests. Please wait 15 minutes before trying again.'
+  );
   app.use('/api/auth', (request, response, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return next();
     return authenticationRateLimiter(request, response, next);
   });
+  app.post('/api/auth/login', loginRateLimiter);
+  app.post('/api/auth/email-verification/send', emailVerificationRateLimiter);
+  app.post('/api/auth/change-password/email-verification/send', emailVerificationRateLimiter);
+  app.post('/api/auth/register', publicActionRateLimiter);
   const passwordResetReadLimiter = createJsonRateLimiter(
     60,
     'Too many password reset status checks. Please wait before trying again.'
@@ -186,6 +222,8 @@ function createApplication(
       : passwordResetWriteLimiter;
     return limiter(request, response, next);
   });
+  app.post('/api/password-resets', publicActionRateLimiter);
+  app.post('/api/password-resets/email-verification/send', emailVerificationRateLimiter);
 
   app.get('/api/scanner-link', (request, response) => {
     respondWithScannerLink(response, request, request.query.appUrl, null);
@@ -201,7 +239,24 @@ function createApplication(
       error: `API endpoint not found: ${request.method} ${request.path}.`
     });
   });
-  if (options.serveStatic !== false) app.use(express.static(distDirectory));
+  if (options.serveStatic !== false) {
+    app.use(express.static(distDirectory));
+    app.get('/src/html/:page', (request, response, next) => {
+      if (!staticPageNames.has(request.params.page)) return next();
+      response.sendFile(path.join(distDirectory, 'index.html'));
+    });
+    app.use((request, response, next) => {
+      const extension = path.extname(request.path);
+      if (!['GET', 'HEAD'].includes(request.method)
+        || (extension && extension !== '.html')
+        || !request.accepts('html')) {
+        return next();
+      }
+      response.status(404).sendFile(path.join(distDirectory, 'index.html'), error => {
+        if (error) next(error);
+      });
+    });
+  }
   app.use(createErrorHandler());
   return app;
 }

@@ -210,7 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     items.forEach(item => {
       const option = document.createElement('option');
       option.value = item.id;
-      option.textContent = `${item.name} (${item.id})`;
+      option.textContent = item.name;
       demandItemFilter.append(option);
     });
     if (items.length) {
@@ -447,7 +447,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (attentionBody) {
       attentionBody.replaceChildren();
       const lowStockItems = items
-        .filter(window.IMS.isLowStock)
+        .filter(item => Number(item.quantity) > 0 && (
+          window.IMS.isLowStock(item) || item.status?.toLowerCase().includes('low stock')
+        ))
         .sort((a, b) => {
           const aPercentRemaining = Number(a.quantity) / Number(a.initialQuantity);
           const bPercentRemaining = Number(b.quantity) / Number(b.initialQuantity);
@@ -455,22 +457,16 @@ document.addEventListener('DOMContentLoaded', () => {
             || Number(a.quantity) - Number(b.quantity)
             || a.name.localeCompare(b.name);
         });
-      lowStockItems.slice(0, 5).forEach(item => {
+      lowStockItems.forEach(item => {
         const row = document.createElement('article');
         row.className = 'flex min-w-0 items-center justify-between gap-3 rounded-lg border border-cbsua-border/50 p-3';
         const name = document.createElement('p');
         name.className = 'min-w-0 break-words font-medium';
         name.textContent = item.name;
-        const stock = document.createElement('div');
-        stock.className = 'shrink-0 text-right';
-        const remaining = document.createElement('p');
-        remaining.className = 'text-sm font-semibold text-cbsua-primary';
-        remaining.textContent = `${Number(item.quantity).toLocaleString()} ${item.unit || 'units'} remaining`;
-        const status = document.createElement('p');
-        status.className = 'text-xs text-cbsua-muted';
-        status.textContent = 'Low stock';
-        stock.append(remaining, status);
-        row.append(name, stock);
+        const quantity = document.createElement('p');
+        quantity.className = 'shrink-0 text-sm font-semibold text-cbsua-primary';
+        quantity.textContent = Number(item.quantity).toLocaleString();
+        row.append(name, quantity);
         attentionBody.append(row);
       });
       if (!lowStockItems.length) {

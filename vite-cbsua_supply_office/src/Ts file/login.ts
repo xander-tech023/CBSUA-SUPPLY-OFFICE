@@ -417,10 +417,6 @@ export function initializeLogin() {
   resetPasswordRequestForm?.addEventListener('submit', async event => {
     event.preventDefault();
     resetPasswordRequestErr.classList.add('hidden');
-    if (!resetPasswordRequestForm.checkValidity()) {
-      resetPasswordRequestForm.reportValidity();
-      return;
-    }
     const username = document.getElementById('resetUsername').value.trim().toLowerCase();
     try {
       const requests = await window.IMS.accounts.getPasswordResetRequests(username);
@@ -479,8 +475,9 @@ export function initializeLogin() {
       selfServiceChangePasswordErr.classList.remove('hidden');
       return;
     }
-    if (!selfServiceChangePasswordForm.checkValidity()) {
-      selfServiceChangePasswordForm.reportValidity();
+    if (selfServiceNewPassword.value !== confirmSelfServiceNewPassword.value) {
+      selfServiceChangePasswordErr.textContent = 'Passwords do not match.';
+      selfServiceChangePasswordErr.classList.remove('hidden');
       return;
     }
     const username = selfChangeUsername.value.trim().toLowerCase();
@@ -531,8 +528,9 @@ export function initializeLogin() {
       );
       return;
     }
-    if (!changePasswordForm.checkValidity()) {
-      changePasswordForm.reportValidity();
+    if (newAccountPassword.value !== confirmNewAccountPassword.value) {
+      changePasswordErr.textContent = 'Passwords do not match.';
+      changePasswordErr.classList.remove('hidden');
       return;
     }
     const username = approvedResetUsername;
@@ -583,8 +581,9 @@ export function initializeLogin() {
     registrationErr.classList.add('hidden');
     registrationSuccess.classList.add('hidden');
 
-    if (!registrationForm.checkValidity()) {
-      registrationForm.reportValidity();
+    if (registrationPassword.value !== confirmPassword.value) {
+      registrationErr.textContent = 'Passwords do not match.';
+      registrationErr.classList.remove('hidden');
       return;
     }
 
@@ -606,6 +605,7 @@ export function initializeLogin() {
       position: document.getElementById('registerPosition').value.trim(),
       email,
       acceptedTerms: document.getElementById('acceptTerms').checked,
+      website: document.getElementById('registrationWebsite').value.trim(),
       password: registrationPassword.value
     };
 

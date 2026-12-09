@@ -146,7 +146,8 @@ window.IMS = window.IMS || {};
       office,
       email,
       password,
-      acceptedTerms: registration.acceptedTerms === true
+      acceptedTerms: registration.acceptedTerms === true,
+      website: String(registration.website || '').trim()
     };
   }
 
@@ -247,9 +248,22 @@ window.IMS = window.IMS || {};
     async updateOwnProfile(profile) {
       const { user } = await apiRequest('/api/accounts/me/profile', jsonRequest('PUT', profile));
       if (window.IMS.currentUser) {
+        Object.assign(user, { avatarData: window.IMS.currentUser.avatarData || '' });
         Object.assign(window.IMS.currentUser, user);
         window.dispatchEvent(new CustomEvent('ims:current-user-ready', { detail: user }));
       }
+      return user;
+    },
+    async updateOwnProfileAvatar(avatarData) {
+      const result = await apiRequest('/api/accounts/me/avatar',
+        jsonRequest('PUT', { avatarData }));
+      const user = {
+        ...window.IMS.currentUser,
+        avatarData: result.avatarData,
+        hasAvatar: result.hasAvatar
+      };
+      window.IMS.currentUser = user;
+      window.dispatchEvent(new CustomEvent('ims:current-user-ready', { detail: user }));
       return user;
     },
     async requestPasswordReset(username) {
@@ -314,12 +328,27 @@ window.IMS = window.IMS || {};
       const { account } = await apiRequest(`/api/accounts/find?${params}`);
       return account;
     },
+    async findRequestingEndUser(request) {
+      const requester = request.requesterId
+        ? await window.IMS.accounts.findAccountById(request.requesterId)
+        : null;
+      if (requester?.role === 'end-user') return requester;
+      if (!request.recipient || !request.office) return null;
+      const account = await window.IMS.accounts.findEndUserByName(request.recipient, request.office);
+      return account?.role === 'end-user' ? account : null;
+    },
     async getSupplyOfficeHead() {
       const { account } = await apiRequest('/api/accounts/head');
       return account;
     },
     async getSession() {
       const { user } = await apiRequest('/api/auth/session');
+      if (user?.hasAvatar) {
+        const { avatarData } = await apiRequest('/api/accounts/me/avatar');
+        user.avatarData = avatarData;
+      } else if (user) {
+        user.avatarData = '';
+      }
       return user;
     },
     async logout() {

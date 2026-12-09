@@ -73,7 +73,8 @@ function profileFromRow(row) {
     employeeId: row.employee_id || '',
     office: row.office || '',
     officeId: row.office_code || '',
-    email: row.email || ''
+    email: row.email || '',
+    hasAvatar: Boolean(row.has_avatar)
   };
 }
 
@@ -83,7 +84,8 @@ async function findSession(pool, request) {
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const [rows] = await pool.execute(
     `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
-            u.position, u.email, o.name AS office, o.office_code
+            u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
+            o.name AS office, o.office_code
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
        LEFT JOIN offices o ON o.id = u.office_id
@@ -1304,12 +1306,70 @@ async function updateOwnAccountProfile(pool, user, changes) {
 
   const [rows] = await pool.execute(
     `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
-            u.position, u.email, o.name AS office, o.office_code
+            u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
+            o.name AS office, o.office_code
        FROM users u LEFT JOIN offices o ON o.id = u.office_id
       WHERE u.id = ? AND u.is_active = 1 LIMIT 1`,
     [user.id]
   );
   return profileFromRow(rows[0]);
+}
+
+function validateAvatarData(value) {
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') {
+    throw new ApiError(400, 'Choose a PNG, JPEG, or WebP image to upload.');
+  }
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) throw new ApiError(400, 'Choose a PNG, JPEG, or WebP image to upload.');
+  const base64 = match[2];
+  const byteLength = Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  if (byteLength > 2 * 1024 * 1024) {
+    throw new ApiError(413, 'Profile images must be 2 MB or smaller.');
+  }
+  const image = Buffer.from(base64, 'base64');
+  if (image.toString('base64') !== base64) {
+    throw new ApiError(400, 'The selected image is invalid.');
+  }
+  const isPng = match[1] === 'png'
+    && image.length >= 8
+    && image.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpeg = match[1] === 'jpeg'
+    && image.length >= 3
+    && image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
+  const isWebp = match[1] === 'webp'
+    && image.length >= 12
+    && image.toString('ascii', 0, 4) === 'RIFF'
+    && image.toString('ascii', 8, 12) === 'WEBP';
+  if (!isPng && !isJpeg && !isWebp) {
+    throw new ApiError(400, 'The selected file is not a valid PNG, JPEG, or WebP image.');
+  }
+  return value;
+}
+
+async function updateOwnProfileAvatar(pool, user, avatarData) {
+  const validatedAvatar = validateAvatarData(avatarData);
+  const [result] = await pool.execute(
+    'UPDATE users SET avatar_data = ? WHERE id = ? AND is_active = 1',
+    [validatedAvatar, user.id]
+  );
+  if (!result.affectedRows) {
+    const [rows] = await pool.execute(
+      'SELECT id FROM users WHERE id = ? AND is_active = 1 LIMIT 1',
+      [user.id]
+    );
+    if (!rows[0]) throw new ApiError(401, 'Your session is no longer active. Sign in again.');
+  }
+  return validatedAvatar;
+}
+
+async function getOwnProfileAvatar(pool, user) {
+  const [rows] = await pool.execute(
+    'SELECT avatar_data FROM users WHERE id = ? AND is_active = 1 LIMIT 1',
+    [user.id]
+  );
+  if (!rows[0]) throw new ApiError(401, 'Your session is no longer active. Sign in again.');
+  return rows[0].avatar_data || '';
 }
 
 function validateRegistration(registration) {
@@ -1623,7 +1683,8 @@ function registerDatabaseApi(app, pool) {
     if (!username || typeof password !== 'string') throw new ApiError(400, 'Enter your username and password.');
     const [rows] = await pool.execute(
       `SELECT u.id, u.username, u.password_hash, u.role, u.first_name, u.middle_name, u.surname,
-              u.employee_id, u.position, u.email, o.name AS office, o.office_code, u.is_active
+              u.employee_id, u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
+              o.name AS office, o.office_code, u.is_active
          FROM users u LEFT JOIN offices o ON o.id = u.office_id
         WHERE LOWER(u.username) = LOWER(?) LIMIT 1`,
       [username]
@@ -1804,6 +1865,9 @@ function registerDatabaseApi(app, pool) {
   }));
 
   app.post('/api/auth/register', route(async (request, response) => {
+    if (String(request.body?.website || '').trim()) {
+      throw new ApiError(400, 'Request could not be processed.');
+    }
     const registration = validateRegistration(request.body || {});
     const accountId = await withTransaction(pool, async connection => {
       const [verifications] = await connection.execute(
@@ -1883,6 +1947,15 @@ function registerDatabaseApi(app, pool) {
   app.put('/api/accounts/me/profile', authenticated, route(async (request, response) => {
     const user = await updateOwnAccountProfile(pool, request.user, request.body || {});
     response.json({ ok: true, user });
+  }));
+
+  app.get('/api/accounts/me/avatar', authenticated, route(async (request, response) => {
+    response.json({ avatarData: await getOwnProfileAvatar(pool, request.user) });
+  }));
+
+  app.put('/api/accounts/me/avatar', authenticated, route(async (request, response) => {
+    const avatarData = await updateOwnProfileAvatar(pool, request.user, request.body?.avatarData);
+    response.json({ ok: true, avatarData, hasAvatar: Boolean(avatarData) });
   }));
 
   app.get('/api/records', authenticated, route(async (request, response) => {
