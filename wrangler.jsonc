@@ -19,5 +19,11 @@
 			"binding": "HYPERDRIVE",
 			"id": "01c0c881ca864929b689b2b9c45cf30c"
 		}
-	]
+	],
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true
+		}
+	}
 }
