@@ -54,6 +54,7 @@ async function initializeSchema(pool) {
     if (/^(CREATE DATABASE|USE)\b/i.test(statement)) continue;
     await pool.query(statement);
   }
+  await ensureLegacyCampusBudgetQuarterLimitsOptional(pool);
   await ensureOfficeQuotaQuarterLimits(pool);
   await synchronizeOfficeDirectory(pool);
 }
@@ -159,6 +160,21 @@ async function ensureOfficeQuotaQuarterLimits(pool) {
     for (const column of nullableColumns) {
       await pool.query(
         `ALTER TABLE office_item_request_quotas MODIFY COLUMN ${column} INT UNSIGNED NOT NULL`
+      );
+    }
+  }
+}
+
+async function ensureLegacyCampusBudgetQuarterLimitsOptional(pool) {
+  for (const quarter of [1, 2, 3, 4]) {
+    const column = `q${quarter}_limit`;
+    const [columns] = await pool.query(
+      'SHOW COLUMNS FROM item_annual_request_budgets LIKE ?',
+      [column]
+    );
+    if (columns.length && columns[0].Null === 'NO') {
+      await pool.query(
+        `ALTER TABLE item_annual_request_budgets MODIFY COLUMN ${column} INT UNSIGNED NULL DEFAULT NULL`
       );
     }
   }
@@ -280,9 +296,18 @@ async function seedSampleOfficeAllocations(pool) {
         const annualLimit = baseAllocation + (index < remainder ? 1 : 0);
         await connection.query(
           `INSERT INTO office_item_request_quotas
-            (office_id, item_id, allocation_year, annual_limit, updated_by)
-           VALUES (?, ?, ?, ?, ?)`,
-          [office.id, item.id, allocationYear, annualLimit, admins[0].id]
+            (office_id, item_id, allocation_year, annual_limit,
+             q1_limit, q2_limit, q3_limit, q4_limit, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            office.id,
+            item.id,
+            allocationYear,
+            annualLimit,
+            ...[1, 2, 3, 4].map(quarter =>
+              Math.floor(annualLimit / 4) + (quarter <= annualLimit % 4 ? 1 : 0)),
+            admins[0].id
+          ]
         );
       }
       seeded.push({
