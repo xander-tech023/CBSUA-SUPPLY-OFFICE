@@ -66,12 +66,20 @@ The dashboard can request a mobile scanner link from the API. When the app is op
 
 Tailwind CSS, Poppins, React, ReactDOM, and Chart.js are bundled locally. The mobile QR scanner and QR label generator are also bundled with the app and do not depend on a third-party CDN.
 
-## Run with a hosted application server
+## Deploy to Cloudflare Workers
 
-The app runs as a Node.js/Express server that serves the frontend and REST API from the same origin. On a Node.js host that supports a long-running process, build with `npm ci --include=dev` and `npm run build`, then start with `npm run api`. Configure `PORT` if required by the host and route the public HTTPS URL to this process.
+The Worker serves the Vite frontend from `vite-cbsua_supply_office/dist` and runs the existing Express API for `/api/*` requests. The [Wrangler configuration](./wrangler.jsonc) routes API requests to the Worker and uses SPA fallback for the UI routes.
 
-Set `DATABASE_URL` to the Layerbase connection URL in the host's protected environment settings. Also configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and a random `EMAIL_OTP_SECRET` of at least 32 characters. Set `PUBLIC_APP_URL` to the app's public HTTPS URL for scanner links. Keep credentials in protected environment settings, not in Git.
+Layerbase is a MySQL-compatible database, so connect it through Cloudflare Hyperdrive. Create a Hyperdrive configuration using the Layerbase MySQL connection URL, then replace the placeholder `hyperdrive[].id` in `wrangler.jsonc` with its ID. Keep the database credentials inside Hyperdrive; do not put the connection URL in the Wrangler file.
 
-For a new database, run `npm run db:bootstrap` once with strong, unique `ADMIN_PASSWORD` and `STAFF_PASSWORD` values. The API initializes schema objects during startup, so the Layerbase database user needs the permissions required by that initialization. For an existing database that was bootstrapped before quarterly limits became editable, run [20261206_office_quarterly_limits.sql](./database/migrations/20261206_office_quarterly_limits.sql) once.
+This deployment requires the Workers Paid plan: Cloudflare Free allows only 10 ms of CPU time per request, which is not sufficient for this app's bcrypt password verification and hashing. Paid Workers provide a 30-second default CPU limit.
 
-The API is same-origin, rejects cross-origin state-changing requests, and does not enable cross-origin access. Session cookies remain `HttpOnly`, use `SameSite=Lax`, and are marked `Secure` on HTTPS requests. Helmet security headers, request-size limits, and authentication/password-reset rate limits are enabled. Set `DB_CONNECTION_LIMIT` within the Layerbase connection limit. The in-memory rate limiter is per app process; use a shared rate-limit store if requests can be handled by multiple instances and need a globally consistent quota.
+Before deploying against a new database, run `npm run db:bootstrap` locally with `DATABASE_URL`, `ADMIN_PASSWORD`, and `STAFF_PASSWORD` configured. The database account needs the permissions required to create and update schema objects. For a database that was bootstrapped before quarterly limits became editable, run [20261206_office_quarterly_limits.sql](./database/migrations/20261206_office_quarterly_limits.sql) once.
+
+Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `EMAIL_OTP_SECRET`, and `PUBLIC_APP_URL` as Worker variables/secrets in Cloudflare. Do not commit credentials. Then build and deploy:
+
+```powershell
+npm run deploy:cloudflare
+```
+
+The Worker opens a MySQL connection for each API request; Hyperdrive manages the database-side connection pool. Its API and frontend share the same origin, preserving the app's session cookies and same-origin request checks.

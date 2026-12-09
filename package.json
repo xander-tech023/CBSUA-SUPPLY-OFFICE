@@ -8,6 +8,7 @@
   "scripts": {
     "build": "npm run build:server && npm --prefix vite-cbsua_supply_office run build",
     "build:server": "tsc -p tsconfig.json",
+    "deploy:cloudflare": "npm run build && wrangler deploy",
     "api": "npm run build:server && node server-dist/api-server.js",
     "db:bootstrap": "npm run build:server && node server-dist/database/bootstrap.js",
     "start": "npm run start:local",
@@ -29,6 +30,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.10",
     "@types/nodemailer": "^8.0.2",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "wrangler": "^4.172.1"
   }
 }
