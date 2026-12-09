@@ -4,3 +4,8 @@ npm-debug.log*
 /server-dist/
 /public/
 /.wrangler/
+
+git status
+git add .
+git commit -m "Add app folder"
+git push
