@@ -168,28 +168,28 @@ async function synchronizeOfficeDirectory(pool) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [existingOffices] = await connection.execute('SELECT id FROM offices ORDER BY id');
+    const [existingOffices] = await connection.query('SELECT id FROM offices ORDER BY id');
     for (const office of existingOffices) {
-      await connection.execute(
+      await connection.query(
         'UPDATE offices SET office_code = ? WHERE id = ?',
         [`TMP-${office.id}`, office.id]
       );
     }
 
     for (const [index, name] of officeNames.entries()) {
-      await connection.execute(
+      await connection.query(
         'INSERT IGNORE INTO offices (office_code, name, is_active) VALUES (?, ?, 1)',
         [`TMP-NEW-${index + 1}`, name]
       );
     }
 
-    const [offices] = await connection.execute('SELECT id, name FROM offices ORDER BY id');
+    const [offices] = await connection.query('SELECT id, name FROM offices ORDER BY id');
     for (const office of offices) {
       const officeIndex = officeNames.indexOf(office.name);
       const officeCode = officeIndex === -1
         ? `LEGACY-${office.id}`
         : `OFF-${String(officeIndex + 1).padStart(3, '0')}`;
-      await connection.execute('UPDATE offices SET office_code = ? WHERE id = ?', [
+      await connection.query('UPDATE offices SET office_code = ? WHERE id = ?', [
         officeCode,
         office.id
       ]);
@@ -207,10 +207,10 @@ async function seedSampleOfficeAllocations(pool) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [yearRows] = await connection.execute('SELECT YEAR(CURRENT_DATE()) AS allocation_year');
+    const [yearRows] = await connection.query('SELECT YEAR(CURRENT_DATE()) AS allocation_year');
     const allocationYear = Number(yearRows[0].allocation_year);
     const placeholders = officeNames.map(() => '?').join(', ');
-    const [officeRows] = await connection.execute(
+    const [officeRows] = await connection.query(
       `SELECT id, name FROM offices WHERE is_active = 1 AND name IN (${placeholders})`,
       officeNames
     );
@@ -223,14 +223,14 @@ async function seedSampleOfficeAllocations(pool) {
     if (offices.length !== officeNames.length) {
       throw new Error('Sample allocations require every configured office to be active in the database.');
     }
-    const [admins] = await connection.execute(
+    const [admins] = await connection.query(
       "SELECT id FROM users WHERE role = 'admin' AND is_active = 1 ORDER BY id LIMIT 1"
     );
     if (!admins[0]) throw new Error('An active administrator is required to seed sample allocations.');
 
     const minimumAnnualPerOffice = 4;
     const minimumCampusStock = offices.length * minimumAnnualPerOffice;
-    const [items] = await connection.execute(
+    const [items] = await connection.query(
       `SELECT id, item_code, name, unit, FLOOR(quantity_on_hand) AS stock
          FROM inventory_items
         WHERE is_active = 1 AND quantity_on_hand >= ?
@@ -248,7 +248,7 @@ async function seedSampleOfficeAllocations(pool) {
     const skipped: Array<{ itemCode: string; reason: string }> = [];
 
     for (const item of items) {
-      const [existing] = await connection.execute(
+      const [existing] = await connection.query(
         `SELECT
            (SELECT COUNT(*) FROM item_annual_request_budgets
              WHERE item_id = ? AND allocation_year = ?) AS budget_count,
@@ -270,7 +270,7 @@ async function seedSampleOfficeAllocations(pool) {
       const remainder = stock % offices.length;
       if (baseAllocation < minimumAnnualPerOffice) continue;
 
-      await connection.execute(
+      await connection.query(
         `INSERT INTO item_annual_request_budgets
           (item_id, allocation_year, annual_limit, updated_by)
          VALUES (?, ?, ?, ?)`,
@@ -278,7 +278,7 @@ async function seedSampleOfficeAllocations(pool) {
       );
       for (const [index, office] of offices.entries()) {
         const annualLimit = baseAllocation + (index < remainder ? 1 : 0);
-        await connection.execute(
+        await connection.query(
           `INSERT INTO office_item_request_quotas
             (office_id, item_id, allocation_year, annual_limit, updated_by)
            VALUES (?, ?, ?, ?, ?)`,
@@ -316,7 +316,7 @@ function getPassword(name) {
 }
 
 async function configureAccount(pool, role, envName, username, firstName, surname, position) {
-  const [accounts] = await pool.execute(
+  const [accounts] = await pool.query(
     'SELECT id, username, password_hash, position, is_active FROM users WHERE role = ? ORDER BY id LIMIT 1',
     [role]
   );
@@ -326,11 +326,11 @@ async function configureAccount(pool, role, envName, username, firstName, surnam
       throw new Error(`The existing ${role} account is inactive. Enable it in the database before starting the API.`);
     }
     if (!account.position) {
-      await pool.execute('UPDATE users SET position = ? WHERE id = ?', [position, account.id]);
+      await pool.query('UPDATE users SET position = ? WHERE id = ?', [position, account.id]);
     }
     if (account.password_hash) return;
     const passwordHash = await bcrypt.hash(getPassword(envName), 12);
-    await pool.execute('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [
+    await pool.query('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [
       passwordHash,
       account.id
     ]);
@@ -339,8 +339,8 @@ async function configureAccount(pool, role, envName, username, firstName, surnam
   }
 
   const passwordHash = await bcrypt.hash(getPassword(envName), 12);
-  const [offices] = await pool.execute('SELECT id FROM offices WHERE name = ? LIMIT 1', ['Supply Office']);
-  await pool.execute(
+  const [offices] = await pool.query('SELECT id FROM offices WHERE name = ? LIMIT 1', ['Supply Office']);
+  await pool.query(
     `INSERT INTO users
       (username, password_hash, role, first_name, surname, position, office_id, must_change_password, is_active)
      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1)`,
@@ -415,28 +415,28 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
       PRIMARY KEY (sequence_key)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
 
-    const [userAvatarColumns] = await pool.execute(
+    const [userAvatarColumns] = await pool.query(
       "SHOW COLUMNS FROM users LIKE 'avatar_data'"
     );
     if (userAvatarColumns.length === 0) {
       await pool.query('ALTER TABLE users ADD COLUMN avatar_data LONGTEXT NULL AFTER email');
     }
 
-    const [supplierLogoColumns] = await pool.execute(
+    const [supplierLogoColumns] = await pool.query(
       "SHOW COLUMNS FROM suppliers LIKE 'logo_data'"
     );
     if (supplierLogoColumns.length === 0) {
       await pool.query('ALTER TABLE suppliers ADD COLUMN logo_data LONGTEXT NULL AFTER address');
     }
 
-    const [attachmentColumns] = await pool.execute(
+    const [attachmentColumns] = await pool.query(
       "SHOW COLUMNS FROM stock_receipts LIKE 'attachment_name'"
     );
     if (attachmentColumns.length === 0) {
       await pool.query('ALTER TABLE stock_receipts ADD COLUMN attachment_name VARCHAR(255) NULL AFTER remarks');
     }
 
-    const [initialQuantityColumns] = await pool.execute(
+    const [initialQuantityColumns] = await pool.query(
       "SHOW COLUMNS FROM inventory_items LIKE 'initial_quantity'"
     );
     if (initialQuantityColumns.length === 0) {

@@ -21,13 +21,13 @@ const requestPool = {
     return getRequestConnection().query(...args);
   },
   execute(...args) {
-    return getRequestConnection().execute(...args);
+    return getRequestConnection().query(...args);
   },
   async getConnection() {
     const connection = getRequestConnection();
     return {
       query: (...args) => connection.query(...args),
-      execute: (...args) => connection.execute(...args),
+      execute: (...args) => connection.query(...args),
       beginTransaction: () => connection.beginTransaction(),
       commit: () => connection.commit(),
       rollback: () => connection.rollback(),

@@ -21,7 +21,7 @@ async function checkConnection() {
   });
   try {
     await connection.query('SELECT 1');
-    const [accounts] = await connection.execute(
+    const [accounts] = await connection.query(
       `SELECT role, password_hash, is_active
          FROM users
         WHERE role IN ('admin', 'staff')

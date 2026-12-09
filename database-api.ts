@@ -82,7 +82,7 @@ async function findSession(pool, request) {
   const token = parseCookies(request.headers.cookie)[SESSION_COOKIE];
   if (!token || !/^[a-f0-9]{64}$/i.test(token)) return null;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
             u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
             o.name AS office, o.office_code
@@ -231,17 +231,17 @@ async function withTransaction(pool, operation) {
 }
 
 async function nextSequence(connection, key, minimum = 0) {
-  await connection.execute(
+  await connection.query(
     `INSERT INTO ${SEQUENCES_TABLE} (sequence_key, next_value) VALUES (?, 0)
      ON DUPLICATE KEY UPDATE sequence_key = VALUES(sequence_key)`,
     [key]
   );
-  const [rows] = await connection.execute(
+  const [rows] = await connection.query(
     `SELECT next_value FROM ${SEQUENCES_TABLE} WHERE sequence_key = ? FOR UPDATE`,
     [key]
   );
   const next = Math.max(Number(rows[0].next_value), minimum) + 1;
-  await connection.execute(
+  await connection.query(
     `UPDATE ${SEQUENCES_TABLE} SET next_value = ? WHERE sequence_key = ?`,
     [next, key]
   );
@@ -275,18 +275,18 @@ async function insertCategory(connection, name) {
   if (normalizedName.length < 2 || normalizedName.length > 50) {
     throw new ApiError(400, 'Category names must contain 2-50 characters.');
   }
-  const [existing] = await connection.execute(
+  const [existing] = await connection.query(
     'SELECT id, category_code FROM item_categories WHERE LOWER(name) = LOWER(?) AND is_active = 1 LIMIT 1',
     [normalizedName]
   );
   if (existing[0]) return existing[0];
   const temporaryCode = `TMP-${crypto.randomBytes(8).toString('hex')}`;
-  const [result] = await connection.execute(
+  const [result] = await connection.query(
     'INSERT INTO item_categories (category_code, name, is_active) VALUES (?, ?, 1)',
     [temporaryCode, normalizedName]
   );
   const categoryCode = `CAT-${String(result.insertId).padStart(3, '0')}`;
-  await connection.execute('UPDATE item_categories SET category_code = ? WHERE id = ?', [
+  await connection.query('UPDATE item_categories SET category_code = ? WHERE id = ?', [
     categoryCode,
     result.insertId
   ]);
@@ -296,7 +296,7 @@ async function insertCategory(connection, name) {
 async function supplierIdByName(connection, name) {
   const supplierName = String(name || '').trim();
   if (!supplierName) throw new ApiError(400, 'Choose a valid active supplier.');
-  const [rows] = await connection.execute(
+  const [rows] = await connection.query(
     'SELECT id FROM suppliers WHERE name = ? AND is_active = 1 LIMIT 1',
     [supplierName]
   );
@@ -306,7 +306,7 @@ async function supplierIdByName(connection, name) {
 
 async function officeByName(connection, name) {
   const officeName = String(name || '').trim();
-  const [rows] = await connection.execute(
+  const [rows] = await connection.query(
     'SELECT id, office_code, name FROM offices WHERE name = ? AND is_active = 1 LIMIT 1',
     [officeName]
   );
@@ -315,7 +315,7 @@ async function officeByName(connection, name) {
 }
 
 async function getItemByCode(connection, code, lock = false) {
-  const [rows] = await connection.execute(
+  const [rows] = await connection.query(
     `SELECT id, item_code, name, unit, quantity_on_hand, minimum_quantity, expiry_date, supply_classification
        FROM inventory_items WHERE item_code = ? AND is_active = 1${lock ? ' FOR UPDATE' : ''}`,
     [String(code || '')]
@@ -325,7 +325,7 @@ async function getItemByCode(connection, code, lock = false) {
 }
 
 async function enforceOfficeItemQuota(connection, officeId, item, quantity, year, quarter, excludedRequestId = null) {
-  const [quotaRows] = await connection.execute(
+  const [quotaRows] = await connection.query(
     `SELECT annual_limit, q1_limit, q2_limit, q3_limit, q4_limit
        FROM office_item_request_quotas
       WHERE office_id = ? AND item_id = ? AND allocation_year = ? FOR UPDATE`,
@@ -340,7 +340,7 @@ async function enforceOfficeItemQuota(connection, officeId, item, quantity, year
   const exclusion = excludedRequestId === null ? '' : ' AND id <> ?';
   const usageParameters = [quarter, officeId, item.id, year];
   if (excludedRequestId !== null) usageParameters.push(excludedRequestId);
-  const [usageRows] = await connection.execute(
+  const [usageRows] = await connection.query(
     `SELECT COALESCE(SUM(quantity), 0) AS annual_used,
             COALESCE(SUM(CASE WHEN QUARTER(created_at) = ? THEN quantity ELSE 0 END), 0) AS quarter_used
        FROM stock_requests
@@ -364,7 +364,7 @@ async function setOfficeItemQuota(connection, record, user) {
   if (user.role !== 'admin') {
     throw new ApiError(403, 'Only administrators can assign office request allocations.');
   }
-  const [calendarRows] = await connection.execute(
+  const [calendarRows] = await connection.query(
     'SELECT YEAR(CURRENT_DATE()) AS allocation_year'
   );
   const year = allocationInteger(record.year, 'Allocation year', { minimum: 2000 });
@@ -387,25 +387,25 @@ async function setOfficeItemQuota(connection, record, user) {
   }
 
   const item = await getItemByCode(connection, record.itemId, true);
-  const [officeRows] = await connection.execute(
+  const [officeRows] = await connection.query(
     'SELECT id, name FROM offices WHERE office_code = ? AND is_active = 1 FOR UPDATE',
     [String(record.officeId || '')]
   );
   if (!officeRows[0]) throw new ApiError(400, 'Choose a valid active office.');
   const office = officeRows[0];
 
-  await connection.execute(
+  await connection.query(
     `INSERT INTO item_annual_request_budgets (item_id, allocation_year, annual_limit, updated_by)
      VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE annual_limit = VALUES(annual_limit), updated_by = VALUES(updated_by)`,
     [item.id, year, annualBudget, user.id]
   );
-  const [budgetRows] = await connection.execute(
+  const [budgetRows] = await connection.query(
     `SELECT annual_limit FROM item_annual_request_budgets
       WHERE item_id = ? AND allocation_year = ? FOR UPDATE`,
     [item.id, year]
   );
-  const [otherAllocationRows] = await connection.execute(
+  const [otherAllocationRows] = await connection.query(
     `SELECT COALESCE(SUM(annual_limit), 0) AS allocated
        FROM office_item_request_quotas
       WHERE item_id = ? AND allocation_year = ? AND office_id <> ?`,
@@ -417,12 +417,12 @@ async function setOfficeItemQuota(connection, record, user) {
       `This would allocate ${totalAllocated} ${item.unit}, exceeding the campus PPMP quantity of ${Number(budgetRows[0].annual_limit)}.`);
   }
 
-  await connection.execute(
+  await connection.query(
     `SELECT annual_limit FROM office_item_request_quotas
       WHERE office_id = ? AND item_id = ? AND allocation_year = ? FOR UPDATE`,
     [office.id, item.id, year]
   );
-  await connection.execute(
+  await connection.query(
     `INSERT INTO office_item_request_quotas
       (office_id, item_id, allocation_year, annual_limit, q1_limit, q2_limit, q3_limit, q4_limit, updated_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -432,7 +432,7 @@ async function setOfficeItemQuota(connection, record, user) {
        updated_by = VALUES(updated_by)`,
     [office.id, item.id, year, officeAnnualLimit, ...quarterLimits, user.id]
   );
-  const [usageRows] = await connection.execute(
+  const [usageRows] = await connection.query(
     `SELECT COALESCE(SUM(quantity), 0) AS annual_used,
             COALESCE(SUM(CASE WHEN QUARTER(created_at) = 1 THEN quantity ELSE 0 END), 0) AS q1_used,
             COALESCE(SUM(CASE WHEN QUARTER(created_at) = 2 THEN quantity ELSE 0 END), 0) AS q2_used,
@@ -473,7 +473,7 @@ async function saveItem(connection, record, user) {
     connection, 'ITM', 'inventory_items', 'item_code', 'ITM-'
   )).padStart(3, '0')}`;
 
-  const [result] = await connection.execute(
+  const [result] = await connection.query(
     `INSERT INTO inventory_items
       (item_code, name, description, category_id, supplier_id, supply_classification, unit,
        quantity_on_hand, initial_quantity, minimum_quantity, expiry_date, property_number, specifications,
@@ -489,7 +489,7 @@ async function saveItem(connection, record, user) {
     ]
   );
   if (quantity > 0) {
-    await connection.execute(
+    await connection.query(
       `INSERT INTO stock_movements (item_id, movement_type, quantity_change, quantity_after, performed_by, notes)
        VALUES (?, 'Opening', ?, ?, ?, ?)`,
       [result.insertId, quantity, quantity, user.id, 'Opening inventory balance']
@@ -512,7 +512,7 @@ async function saveSupplier(connection, record) {
   const supplierCode = `SUP-${String(await nextCodeNumber(
     connection, 'SUP', 'suppliers', 'supplier_code', 'SUP-'
   )).padStart(3, '0')}`;
-  await connection.execute(
+  await connection.query(
     `INSERT INTO suppliers (supplier_code, name, category, contact_person, phone, email, address, logo_data, is_active)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     [supplierCode, name, category || null, contact, phone, email, address, logoData]
@@ -581,7 +581,7 @@ async function saveRequest(connection, record, user) {
   }
 
   const requestDate = dateOnly(record.date, 'Request date');
-  const [quotaPeriodRows] = await connection.execute(
+  const [quotaPeriodRows] = await connection.query(
     'SELECT YEAR(CURRENT_DATE()) AS allocation_year, QUARTER(CURRENT_DATE()) AS allocation_quarter'
   );
   await enforceOfficeItemQuota(
@@ -614,7 +614,7 @@ async function saveRequest(connection, record, user) {
   const propertyNumber = documentType === 'PAR'
     ? await generatePropertyNumber(connection, requestDate)
     : null;
-  const [result] = await connection.execute(
+  const [result] = await connection.query(
     `INSERT INTO stock_requests
       (request_code, request_date, office_id, requester_id, recipient_name, recipient_employee_id,
        item_id, quantity, supply_classification, document_type, fund_cluster, specifications,
@@ -636,7 +636,7 @@ async function saveRequest(connection, record, user) {
       String(record.remarks || '').trim() || null
     ]
   );
-  await connection.execute(
+  await connection.query(
     `INSERT INTO request_status_history (request_id, old_status, new_status, changed_by)
      VALUES (?, NULL, 'Pending', ?)`,
     [result.insertId, user.id]
@@ -648,7 +648,7 @@ async function updatePendingRequest(connection, requestCode, record, user) {
   if (user.role !== 'end-user') {
     throw new ApiError(403, 'Only end-users can edit their own pending requests.');
   }
-  const [requestRows] = await connection.execute(
+  const [requestRows] = await connection.query(
     `SELECT id, request_date, office_id, requester_id, status,
             YEAR(created_at) AS allocation_year, QUARTER(created_at) AS allocation_quarter,
             property_number
@@ -716,7 +716,7 @@ async function updatePendingRequest(connection, requestCode, record, user) {
     throw new ApiError(400, 'Request details exceed the allowed length.');
   }
 
-  await connection.execute(
+  await connection.query(
     `UPDATE stock_requests
         SET item_id = ?, quantity = ?, supply_classification = ?, document_type = ?,
             recipient_name = ?, recipient_employee_id = ?, specifications = ?,
@@ -772,7 +772,7 @@ async function saveReceipt(connection, record, user) {
   const receiptCode = makeYearCode('RCV', year, await nextCodeNumber(
     connection, `RCV-${year}`, 'stock_receipts', 'receipt_code', `RCV-${year}-`
   ));
-  const [inserted] = await connection.execute(
+  const [inserted] = await connection.query(
     `INSERT INTO stock_receipts
       (receipt_code, item_id, supplier_id, quantity, received_date, received_by, delivery_reference,
        batch_number, expiry_date, remarks, attachment_name)
@@ -784,7 +784,7 @@ async function saveReceipt(connection, record, user) {
     ]
   );
   const newQuantity = Number(item.quantity_on_hand) + quantity;
-  await connection.execute(
+  await connection.query(
     `UPDATE inventory_items
         SET quantity_on_hand = ?,
             initial_quantity = CASE WHEN initial_quantity <= 0 THEN ? ELSE initial_quantity END,
@@ -792,7 +792,7 @@ async function saveReceipt(connection, record, user) {
       WHERE id = ?`,
     [newQuantity, newQuantity, expiryDate, item.id]
   );
-  await connection.execute(
+  await connection.query(
     `INSERT INTO stock_movements (item_id, movement_type, quantity_change, quantity_after, receipt_id, performed_by, notes)
      VALUES (?, 'Receipt', ?, ?, ?, ?, ?)`,
     [item.id, quantity, newQuantity, inserted.insertId, user.id, record.remarks || null]
@@ -801,7 +801,7 @@ async function saveReceipt(connection, record, user) {
 }
 
 async function saveIssuance(connection, record, user) {
-  const [requests] = await connection.execute(
+  const [requests] = await connection.query(
     `SELECT r.id, r.request_code, r.item_id, r.quantity, r.status, r.office_id,
             r.recipient_name, r.recipient_employee_id
        FROM stock_requests r WHERE r.request_code = ? FOR UPDATE`,
@@ -809,14 +809,14 @@ async function saveIssuance(connection, record, user) {
   );
   const request = requests[0];
   if (!request || request.status !== 'Approved') throw new ApiError(409, 'Choose an approved request.');
-  const [items] = await connection.execute(
+  const [items] = await connection.query(
     'SELECT id, item_code, name, unit, quantity_on_hand FROM inventory_items WHERE id = ? AND is_active = 1 FOR UPDATE',
     [request.item_id]
   );
   const item = items[0];
   if (!item) throw new ApiError(404, 'The inventory item could not be found.');
   const quantity = numericValue(record.quantity, 'Issue quantity', { minimum: Number.MIN_VALUE });
-  const [issuedRows] = await connection.execute(
+  const [issuedRows] = await connection.query(
     'SELECT COALESCE(SUM(quantity), 0) AS total FROM stock_issuances WHERE request_id = ?',
     [request.id]
   );
@@ -830,7 +830,7 @@ async function saveIssuance(connection, record, user) {
   const issuanceCode = makeYearCode('ISS', year, await nextCodeNumber(
     connection, `ISS-${year}`, 'stock_issuances', 'issuance_code', `ISS-${year}-`
   ));
-  const [inserted] = await connection.execute(
+  const [inserted] = await connection.query(
     `INSERT INTO stock_issuances
       (issuance_code, request_id, item_id, quantity, issued_date, office_id,
        recipient_name, recipient_employee_id, handled_by, remarks)
@@ -841,15 +841,15 @@ async function saveIssuance(connection, record, user) {
     ]
   );
   const newQuantity = Number(item.quantity_on_hand) - quantity;
-  await connection.execute('UPDATE inventory_items SET quantity_on_hand = ? WHERE id = ?', [newQuantity, item.id]);
-  await connection.execute(
+  await connection.query('UPDATE inventory_items SET quantity_on_hand = ? WHERE id = ?', [newQuantity, item.id]);
+  await connection.query(
     `INSERT INTO stock_movements (item_id, movement_type, quantity_change, quantity_after, issuance_id, performed_by, notes)
      VALUES (?, 'Issuance', ?, ?, ?, ?, ?)`,
     [item.id, -quantity, newQuantity, inserted.insertId, user.id, record.remarks || null]
   );
   if (quantity >= remaining) {
-    await connection.execute("UPDATE stock_requests SET status = 'Issued' WHERE id = ?", [request.id]);
-    await connection.execute(
+    await connection.query("UPDATE stock_requests SET status = 'Issued' WHERE id = ?", [request.id]);
+    await connection.query(
       `INSERT INTO request_status_history (request_id, old_status, new_status, changed_by)
        VALUES (?, 'Approved', 'Issued', ?)`,
       [request.id, user.id]
@@ -872,7 +872,7 @@ async function updateItem(connection, itemCode, changes, user) {
   const supplyClassification = normaliseSupplyClassification(changes.supplyClassification);
   if (!supplyClassification) throw new ApiError(400, 'Choose a valid supply classification.');
   const delta = quantity - Number(item.quantity_on_hand);
-  await connection.execute(
+  await connection.query(
     `UPDATE inventory_items SET name = ?, description = ?, category_id = ?, supplier_id = ?,
        supply_classification = ?, unit = ?, quantity_on_hand = ?, minimum_quantity = ?,
        expiry_date = ?, property_number = ?, specifications = ?, estimated_useful_life_years = ?,
@@ -888,7 +888,7 @@ async function updateItem(connection, itemCode, changes, user) {
     ]
   );
   if (delta !== 0) {
-    await connection.execute(
+    await connection.query(
       `INSERT INTO stock_movements (item_id, movement_type, quantity_change, quantity_after, performed_by, notes)
        VALUES (?, 'Adjustment', ?, ?, ?, ?)`,
       [item.id, delta, quantity, user.id, 'Inventory quantity adjusted during item edit']
@@ -907,7 +907,7 @@ async function updateSupplier(connection, supplierCode, changes) {
     || !contact || contact.length > 150 || !address) {
     throw new ApiError(400, 'Enter a supplier name, contact person, and address within the allowed lengths.');
   }
-  const [result] = await connection.execute(
+  const [result] = await connection.query(
     `UPDATE suppliers SET name = ?, category = ?, contact_person = ?, phone = ?, email = ?, address = ?, logo_data = ?
       WHERE supplier_code = ? AND is_active = 1`,
     [
@@ -922,18 +922,18 @@ async function setRequestStatus(connection, requestId, status, note, user) {
   if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose a valid request status.');
   const reviewNote = String(note || '').trim();
   if (reviewNote.length > 2000) throw new ApiError(400, 'Review notes must be 2000 characters or fewer.');
-  const [requests] = await connection.execute(
+  const [requests] = await connection.query(
     'SELECT id, status, item_id, quantity FROM stock_requests WHERE request_code = ? FOR UPDATE',
     [requestId]
   );
   const request = requests[0];
   if (!request || request.status !== 'Pending') throw new ApiError(409, 'This request is no longer awaiting review.');
   if (status === 'Approved') {
-    const [items] = await connection.execute(
+    const [items] = await connection.query(
       'SELECT quantity_on_hand FROM inventory_items WHERE id = ? FOR UPDATE',
       [request.item_id]
     );
-    const [reservedRows] = await connection.execute(
+    const [reservedRows] = await connection.query(
       `SELECT COALESCE(SUM(r.quantity - COALESCE(i.issued, 0)), 0) AS reserved
          FROM stock_requests r
          LEFT JOIN (SELECT request_id, SUM(quantity) AS issued FROM stock_issuances GROUP BY request_id) i
@@ -946,11 +946,11 @@ async function setRequestStatus(connection, requestId, status, note, user) {
       throw new ApiError(409, 'There is not enough unreserved stock to approve this request.');
     }
   }
-  await connection.execute(
+  await connection.query(
     'UPDATE stock_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?',
     [status, user.id, request.id]
   );
-  await connection.execute(
+  await connection.query(
     'INSERT INTO request_status_history (request_id, old_status, new_status, changed_by, remarks) VALUES (?, ?, ?, ?, ?)',
     [request.id, request.status, status, user.id, reviewNote || null]
   );
@@ -958,7 +958,7 @@ async function setRequestStatus(connection, requestId, status, note, user) {
 
 async function cancelRequest(connection, requestId, user) {
   if (user.role !== 'end-user') throw new ApiError(403, 'Only the requesting office can cancel this request.');
-  const [rows] = await connection.execute(
+  const [rows] = await connection.query(
     `SELECT r.id, r.status, r.requester_id, r.office_id
        FROM stock_requests r WHERE r.request_code = ? FOR UPDATE`,
     [requestId]
@@ -969,11 +969,11 @@ async function cancelRequest(connection, requestId, user) {
     throw new ApiError(403, 'You can only cancel requests submitted by your account.');
   }
   if (request.status !== 'Pending') throw new ApiError(409, 'Only pending requests can be cancelled.');
-  await connection.execute(
+  await connection.query(
     "UPDATE stock_requests SET status = 'Cancelled', cancelled_by = ?, cancelled_at = NOW() WHERE id = ?",
     [user.id, request.id]
   );
-  await connection.execute(
+  await connection.query(
     `INSERT INTO request_status_history (request_id, old_status, new_status, changed_by)
      VALUES (?, 'Pending', 'Cancelled', ?)`,
     [request.id, user.id]
@@ -996,14 +996,14 @@ function inventoryStatus(item) {
 async function readRecords(pool, user, includeSupplierLogos = false) {
   const supplierLogoColumn = includeSupplierLogos ? 's.logo_data' : "''";
   const [items, requests, suppliers, receipts, issuances, categories, quotas, annualBudgets] = await Promise.all([
-    pool.execute(
+    pool.query(
       `SELECT i.*, c.name AS category, s.name AS supplier
          FROM inventory_items i
          LEFT JOIN item_categories c ON c.id = i.category_id
          LEFT JOIN suppliers s ON s.id = i.supplier_id
         WHERE i.is_active = 1 ORDER BY i.id`
     ),
-    pool.execute(
+    pool.query(
       `SELECT r.request_code, r.request_date, r.office_id, r.requester_id, r.recipient_name,
               r.recipient_employee_id, r.quantity, r.supply_classification, r.document_type,
               r.fund_cluster, r.specifications, r.estimated_useful_life_years, r.unit_cost,
@@ -1020,14 +1020,14 @@ async function readRecords(pool, user, includeSupplierLogos = false) {
         ORDER BY r.created_at DESC`,
       [user.role, user.id]
     ),
-    pool.execute(
+    pool.query(
       `SELECT s.supplier_code, s.name, s.category, s.contact_person, s.phone, s.email, s.address,
               ${supplierLogoColumn} AS logo_data,
               (SELECT COUNT(*) FROM inventory_items i WHERE i.supplier_id = s.id AND i.is_active = 1) AS item_count,
               (SELECT COUNT(*) FROM stock_receipts r WHERE r.supplier_id = s.id) AS delivery_count
          FROM suppliers s WHERE s.is_active = 1 ORDER BY s.id`
     ),
-    pool.execute(
+    pool.query(
       `SELECT r.receipt_code, r.quantity, r.received_date, r.delivery_reference, r.batch_number,
               r.expiry_date, r.remarks, r.attachment_name, r.created_at, i.item_code, i.name AS item_name,
               i.unit, s.name AS supplier, receiver.first_name, receiver.middle_name, receiver.surname
@@ -1036,7 +1036,7 @@ async function readRecords(pool, user, includeSupplierLogos = false) {
          LEFT JOIN users receiver ON receiver.id = r.received_by
         ORDER BY r.created_at DESC`
     ),
-    pool.execute(
+    pool.query(
       `SELECT x.issuance_code, x.request_id, x.quantity, x.issued_date, x.recipient_name,
               x.recipient_employee_id, x.remarks, x.created_at, r.request_code,
               i.item_code, i.name AS item_name, i.unit, o.name AS office,
@@ -1047,10 +1047,10 @@ async function readRecords(pool, user, includeSupplierLogos = false) {
          LEFT JOIN users handler ON handler.id = x.handled_by
         ORDER BY x.created_at DESC`
     ),
-    pool.execute(
+    pool.query(
       'SELECT category_code, name FROM item_categories WHERE is_active = 1 ORDER BY id'
     ),
-    pool.execute(
+    pool.query(
       `SELECT q.office_id, q.item_id, q.allocation_year, q.annual_limit,
               q.q1_limit, q.q2_limit, q.q3_limit, q.q4_limit,
               o.office_code, o.name AS office, i.item_code, i.name AS item_name, i.unit,
@@ -1078,7 +1078,7 @@ async function readRecords(pool, user, includeSupplierLogos = false) {
         ORDER BY o.name, i.name`,
       [user.role, user.role, user.office || '']
     ),
-    pool.execute(
+    pool.query(
       `SELECT b.item_id, b.allocation_year, b.annual_limit,
               i.item_code, i.name AS item_name, i.unit,
               COALESCE(SUM(q.annual_limit), 0) AS allocated
@@ -1252,7 +1252,7 @@ async function updateProfileEmployeeId(pool, user, employeeId) {
     throw new ApiError(400, 'Enter an employee ID using 3-24 letters, numbers, or hyphens.');
   }
   try {
-    await pool.execute('UPDATE users SET employee_id = ? WHERE id = ?', [normalized, user.id]);
+    await pool.query('UPDATE users SET employee_id = ? WHERE id = ?', [normalized, user.id]);
   } catch (error) {
     if (getErrorCode(error) === 'ER_DUP_ENTRY') {
       throw new ApiError(409, 'That employee ID is already used by another account.');
@@ -1287,21 +1287,21 @@ async function updateOwnAccountProfile(pool, user, changes) {
     throw new ApiError(400, 'Position must be 2-100 characters.');
   }
   await withTransaction(pool, async connection => {
-    const [rows] = await connection.execute(
+    const [rows] = await connection.query(
       'SELECT id FROM users WHERE id = ? AND is_active = 1 FOR UPDATE',
       [user.id]
     );
     if (!rows[0]) throw new ApiError(401, 'Your session is no longer active. Sign in again.');
     try {
       if (canEditStaffDetails) {
-        await connection.execute(
+        await connection.query(
           `UPDATE users
               SET first_name = ?, middle_name = ?, surname = ?, username = ?, employee_id = ?, position = ?
             WHERE id = ?`,
           [firstName, middleName || null, surname, username, employeeId || null, position, user.id]
         );
       } else {
-        await connection.execute(
+        await connection.query(
           `UPDATE users
               SET first_name = ?, middle_name = ?, surname = ?, username = ?, employee_id = ?
             WHERE id = ?`,
@@ -1316,7 +1316,7 @@ async function updateOwnAccountProfile(pool, user, changes) {
     }
   });
 
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
             u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
             o.name AS office, o.office_code
@@ -1361,12 +1361,12 @@ function validateAvatarData(value) {
 
 async function updateOwnProfileAvatar(pool, user, avatarData) {
   const validatedAvatar = validateAvatarData(avatarData);
-  const [result] = await pool.execute(
+  const [result] = await pool.query(
     'UPDATE users SET avatar_data = ? WHERE id = ? AND is_active = 1',
     [validatedAvatar, user.id]
   );
   if (!result.affectedRows) {
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       'SELECT id FROM users WHERE id = ? AND is_active = 1 LIMIT 1',
       [user.id]
     );
@@ -1376,7 +1376,7 @@ async function updateOwnProfileAvatar(pool, user, avatarData) {
 }
 
 async function getOwnProfileAvatar(pool, user) {
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     'SELECT avatar_data FROM users WHERE id = ? AND is_active = 1 LIMIT 1',
     [user.id]
   );
@@ -1495,7 +1495,7 @@ async function sendEmailVerification(
   const forceSend = options.forceSend === true;
   const purpose = options.purpose || 'account';
   const ticket = await withTransaction(pool, async connection => {
-    const [existingUsers] = await connection.execute(
+    const [existingUsers] = await connection.query(
       'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
       [email]
     );
@@ -1504,7 +1504,7 @@ async function sendEmailVerification(
       return { alreadyInUse: true };
     }
 
-    const [rows] = await connection.execute(
+    const [rows] = await connection.query(
       `SELECT verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE) AS already_verified,
               last_sent_at > DATE_SUB(NOW(), INTERVAL 60 SECOND) AS rate_limited
          FROM email_verifications WHERE email = ? FOR UPDATE`,
@@ -1518,7 +1518,7 @@ async function sendEmailVerification(
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     const salt = crypto.randomBytes(16).toString('hex');
     const codeHash = hashEmailVerificationCode(otpSecret, salt, code);
-    await connection.execute(
+    await connection.query(
       `INSERT INTO email_verifications
         (email, code_hash, code_salt, expires_at, last_sent_at, attempts, verified_at)
        VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), NOW(), 0, NULL)
@@ -1542,7 +1542,7 @@ async function sendEmailVerification(
       html: `<p>Your CBSUA Supply Office ${purpose} verification code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:6px">${ticket.code}</p><p>It expires in 10 minutes. If you did not request this code, you can ignore this message.</p>`
     });
   } catch (error) {
-    await pool.execute(
+    await pool.query(
       'DELETE FROM email_verifications WHERE email = ? AND code_hash = ?',
       [email, ticket.codeHash]
     );
@@ -1559,7 +1559,7 @@ async function verifyEmailCode(pool, email, code, options: { requireCode?: boole
   const requireCode = options.requireCode === true;
   const otpSecret = getEmailOtpSecret();
   const result = await withTransaction(pool, async connection => {
-    const [rows] = await connection.execute(
+    const [rows] = await connection.query(
       `SELECT code_hash, code_salt, attempts, expires_at <= NOW() AS expired,
               verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE) AS already_verified
          FROM email_verifications WHERE email = ? FOR UPDATE`,
@@ -1582,7 +1582,7 @@ async function verifyEmailCode(pool, email, code, options: { requireCode?: boole
     if (expectedHash.length !== suppliedHash.length
       || !crypto.timingSafeEqual(expectedHash, suppliedHash)) {
       const attempts = Number(verification.attempts) + 1;
-      await connection.execute(
+      await connection.query(
         `UPDATE email_verifications
             SET attempts = ?, code_hash = IF(? >= 5, NULL, code_hash),
                 expires_at = IF(? >= 5, NOW(), expires_at)
@@ -1597,7 +1597,7 @@ async function verifyEmailCode(pool, email, code, options: { requireCode?: boole
       };
     }
 
-    await connection.execute(
+    await connection.query(
       `UPDATE email_verifications
           SET code_hash = NULL, code_salt = NULL, verified_at = NOW()
         WHERE email = ?`,
@@ -1627,7 +1627,7 @@ async function findPasswordChangeAccount(pool, usernameValue, currentPassword) {
   if (!username || typeof currentPassword !== 'string' || !currentPassword) {
     throw new ApiError(400, 'Enter your username and current password.');
   }
-  const [accounts] = await pool.execute(
+  const [accounts] = await pool.query(
     'SELECT id, email, password_hash, is_active FROM users WHERE LOWER(username) = ? LIMIT 1',
     [username]
   );
@@ -1642,7 +1642,7 @@ async function findPasswordChangeAccount(pool, usernameValue, currentPassword) {
 async function findApprovedPasswordResetAccount(pool, usernameValue) {
   const username = String(usernameValue || '').trim().toLowerCase();
   if (!username) throw new ApiError(400, 'Enter the username for the account.');
-  const [accounts] = await pool.execute(
+  const [accounts] = await pool.query(
     'SELECT id, email, role FROM users WHERE LOWER(username) = ? AND is_active = 1 LIMIT 1',
     [username]
   );
@@ -1650,7 +1650,7 @@ async function findApprovedPasswordResetAccount(pool, usernameValue) {
   if (!account || !['staff', 'end-user'].includes(account.role)) {
     throw new ApiError(404, 'No eligible account was found for this reset request.');
   }
-  const [requests] = await pool.execute(
+  const [requests] = await pool.query(
     `SELECT id FROM password_reset_requests
       WHERE user_id = ? AND status = 'Approved'
       ORDER BY requested_at DESC LIMIT 1`,
@@ -1661,7 +1661,7 @@ async function findApprovedPasswordResetAccount(pool, usernameValue) {
 }
 
 async function fetchAccountById(pool, id) {
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
             u.position, u.email, o.name AS office, o.office_code
        FROM users u LEFT JOIN offices o ON o.id = u.office_id
@@ -1693,7 +1693,7 @@ function registerDatabaseApi(app, pool) {
     const username = String(request.body?.username || '').trim().toLowerCase();
     const password = request.body?.password;
     if (!username || typeof password !== 'string') throw new ApiError(400, 'Enter your username and password.');
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT u.id, u.username, u.password_hash, u.role, u.first_name, u.middle_name, u.surname,
               u.employee_id, u.position, u.email, u.avatar_data IS NOT NULL AS has_avatar,
               o.name AS office, o.office_code, u.is_active
@@ -1710,8 +1710,8 @@ function registerDatabaseApi(app, pool) {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const remember = request.body?.remember === true;
     const maxAge = remember ? 30 * 24 * 60 * 60 : 12 * 60 * 60;
-    await pool.execute('DELETE FROM user_sessions WHERE expires_at <= NOW()');
-    await pool.execute(
+    await pool.query('DELETE FROM user_sessions WHERE expires_at <= NOW()');
+    await pool.query(
       'INSERT INTO user_sessions (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))',
       [account.id, tokenHash, maxAge]
     );
@@ -1731,7 +1731,7 @@ function registerDatabaseApi(app, pool) {
     }
 
     await withTransaction(pool, async connection => {
-      const [accounts] = await connection.execute(
+      const [accounts] = await connection.query(
         'SELECT id, email, password_hash, is_active FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1 FOR UPDATE',
         [username]
       );
@@ -1741,7 +1741,7 @@ function registerDatabaseApi(app, pool) {
         throw new ApiError(401, 'Username or current password is incorrect.');
       }
       const email = registeredInstitutionalEmail(account.email);
-      const [verifications] = await connection.execute(
+      const [verifications] = await connection.query(
         `SELECT email FROM email_verifications
           WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
           FOR UPDATE`,
@@ -1752,17 +1752,17 @@ function registerDatabaseApi(app, pool) {
       }
 
       const passwordHash = await bcrypt.hash(newPassword, 12);
-      await connection.execute(
+      await connection.query(
         'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
         [passwordHash, account.id]
       );
-      await connection.execute(
+      await connection.query(
         `UPDATE password_reset_requests SET status = 'Completed', completed_at = NOW()
           WHERE user_id = ? AND status IN ('Pending', 'Approved')`,
         [account.id]
       );
-      await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
-      await connection.execute(
+      await connection.query('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+      await connection.query(
         'UPDATE email_verifications SET verified_at = NULL WHERE email = ?',
         [email]
       );
@@ -1787,7 +1787,7 @@ function registerDatabaseApi(app, pool) {
     const currentSessionHash = crypto.createHash('sha256').update(sessionToken).digest('hex');
 
     await withTransaction(pool, async connection => {
-      const [accounts] = await connection.execute(
+      const [accounts] = await connection.query(
         'SELECT id, password_hash, is_active FROM users WHERE id = ? LIMIT 1 FOR UPDATE',
         [request.user.id]
       );
@@ -1798,16 +1798,16 @@ function registerDatabaseApi(app, pool) {
       }
 
       const passwordHash = await bcrypt.hash(newPassword, 12);
-      await connection.execute(
+      await connection.query(
         'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
         [passwordHash, account.id]
       );
-      await connection.execute(
+      await connection.query(
         `UPDATE password_reset_requests SET status = 'Completed', completed_at = NOW()
           WHERE user_id = ? AND status IN ('Pending', 'Approved')`,
         [account.id]
       );
-      await connection.execute(
+      await connection.query(
         'DELETE FROM user_sessions WHERE user_id = ? AND token_hash <> ?',
         [account.id, currentSessionHash]
       );
@@ -1849,7 +1849,7 @@ function registerDatabaseApi(app, pool) {
     const token = parseCookies(request.headers.cookie)[SESSION_COOKIE];
     if (token && /^[a-f0-9]{64}$/i.test(token)) {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      await pool.execute('DELETE FROM user_sessions WHERE token_hash = ?', [tokenHash]);
+      await pool.query('DELETE FROM user_sessions WHERE token_hash = ?', [tokenHash]);
     }
     clearCookie(response, request);
     response.json({ ok: true });
@@ -1857,7 +1857,7 @@ function registerDatabaseApi(app, pool) {
 
   app.post('/api/auth/email-verification/send', route(async (request, response) => {
     const email = validateInstitutionalEmail(request.body?.email);
-    await pool.execute(
+    await pool.query(
       `DELETE FROM email_verifications
         WHERE expires_at <= NOW()
            OR (verified_at IS NOT NULL AND verified_at <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))`
@@ -1882,7 +1882,7 @@ function registerDatabaseApi(app, pool) {
     }
     const registration = validateRegistration(request.body || {});
     const accountId = await withTransaction(pool, async connection => {
-      const [verifications] = await connection.execute(
+      const [verifications] = await connection.query(
         `SELECT email FROM email_verifications
           WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
           FOR UPDATE`,
@@ -1891,13 +1891,13 @@ function registerDatabaseApi(app, pool) {
       if (!verifications[0]) {
         throw new ApiError(400, 'Verify your @cbsua.edu.ph email address before creating the account.');
       }
-      const [offices] = await connection.execute(
+      const [offices] = await connection.query(
         'SELECT id FROM offices WHERE name = ? AND is_active = 1 LIMIT 1',
         [registration.office]
       );
       if (!offices[0]) throw new ApiError(400, 'Choose a valid active office.');
       const passwordHash = await bcrypt.hash(registration.password, 12);
-      const [result] = await connection.execute(
+      const [result] = await connection.query(
         `INSERT INTO users
           (username, password_hash, role, first_name, middle_name, surname, employee_id,
            position, office_id, email, must_change_password, is_active)
@@ -1907,7 +1907,7 @@ function registerDatabaseApi(app, pool) {
           registration.surname, registration.employeeId, registration.position, offices[0].id, registration.email
         ]
       );
-      await connection.execute('DELETE FROM email_verifications WHERE email = ?', [registration.email]);
+      await connection.query('DELETE FROM email_verifications WHERE email = ?', [registration.email]);
       return result.insertId;
     });
     response.status(201).json({ ok: true, account: await fetchAccountById(pool, accountId) });
@@ -1917,7 +1917,7 @@ function registerDatabaseApi(app, pool) {
     const name = String(request.query.name || '').trim();
     const office = String(request.query.office || '').trim();
     if (!name) return response.json({ account: null });
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
               u.position, u.email, o.name AS office, o.office_code
          FROM users u LEFT JOIN offices o ON o.id = u.office_id
@@ -1930,7 +1930,7 @@ function registerDatabaseApi(app, pool) {
   }));
 
   app.get('/api/accounts/head', authenticated, requireRoles('admin', 'staff'), route(async (request, response) => {
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
               u.position, u.email, o.name AS office, o.office_code
          FROM users u LEFT JOIN offices o ON o.id = u.office_id
@@ -1942,7 +1942,7 @@ function registerDatabaseApi(app, pool) {
   }));
 
   app.get('/api/accounts/:id', authenticated, requireRoles('admin', 'staff'), route(async (request, response) => {
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT u.id, u.username, u.role, u.first_name, u.middle_name, u.surname, u.employee_id,
               u.position, u.email, o.name AS office, o.office_code
          FROM users u LEFT JOIN offices o ON o.id = u.office_id WHERE u.id = ? LIMIT 1`,
@@ -2045,7 +2045,7 @@ function registerDatabaseApi(app, pool) {
     const username = String(request.query.username || '').trim().toLowerCase();
     if (!user && !username) throw new ApiError(401, 'Enter the account username to check reset status.');
     if (['admin', 'staff'].includes(user?.role) && !username) {
-      const [rows] = await pool.execute(
+      const [rows] = await pool.query(
         `SELECT p.id, u.username, u.role,
                 CONCAT_WS(' ', u.first_name, NULLIF(u.middle_name, ''), u.surname) AS account_name,
                 p.status, p.requested_at, p.reviewed_at, p.completed_at
@@ -2060,7 +2060,7 @@ function registerDatabaseApi(app, pool) {
     if (user && !['admin', 'staff'].includes(user.role) && username !== user.username.toLowerCase()) {
       throw new ApiError(403, 'You can only check your own password reset status.');
     }
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT p.id, u.username, u.role,
               CONCAT_WS(' ', u.first_name, NULLIF(u.middle_name, ''), u.surname) AS account_name,
               p.status, p.requested_at, p.reviewed_at, p.completed_at
@@ -2078,7 +2078,7 @@ function registerDatabaseApi(app, pool) {
     const username = String(request.body?.username || '').trim().toLowerCase();
     if (!username) throw new ApiError(400, 'Enter the username for the account.');
     const resetRequest = await withTransaction(pool, async connection => {
-      const [accounts] = await connection.execute(
+      const [accounts] = await connection.query(
         'SELECT id, username, role FROM users WHERE LOWER(username) = LOWER(?) AND is_active = 1 LIMIT 1 FOR UPDATE',
         [username]
       );
@@ -2087,12 +2087,12 @@ function registerDatabaseApi(app, pool) {
       if (!['staff', 'end-user'].includes(account.role)) {
         throw new ApiError(400, 'Password resets are available only for staff and end-user accounts.');
       }
-      const [active] = await connection.execute(
+      const [active] = await connection.query(
         `SELECT id FROM password_reset_requests WHERE user_id = ? AND status IN ('Pending', 'Approved') LIMIT 1`,
         [account.id]
       );
       if (active[0]) throw new ApiError(409, 'A password reset request is already active for this account.');
-      const [result] = await connection.execute(
+      const [result] = await connection.query(
         "INSERT INTO password_reset_requests (user_id, status) VALUES (?, 'Pending')",
         [account.id]
       );
@@ -2115,19 +2115,19 @@ function registerDatabaseApi(app, pool) {
     const status = request.body?.status;
     if (!['Approved', 'Rejected'].includes(status)) throw new ApiError(400, 'Choose Approved or Rejected.');
     await withTransaction(pool, async connection => {
-      const [rows] = await connection.execute(
+      const [rows] = await connection.query(
         'SELECT id, status FROM password_reset_requests WHERE id = ? FOR UPDATE',
         [request.params.id]
       );
       if (!rows[0] || rows[0].status !== 'Pending') {
         throw new ApiError(409, 'This password reset request is no longer pending.');
       }
-      await connection.execute(
+      await connection.query(
         'UPDATE password_reset_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?',
         [status, request.user.id, request.params.id]
       );
     });
-    const [rows] = await pool.execute(
+    const [rows] = await pool.query(
       `SELECT p.id, u.username, u.role,
               CONCAT_WS(' ', u.first_name, NULLIF(u.middle_name, ''), u.surname) AS account_name,
               p.status, p.requested_at, p.reviewed_at
@@ -2166,7 +2166,7 @@ function registerDatabaseApi(app, pool) {
     const username = String(request.body?.username || '').trim().toLowerCase();
     const password = validatePassword(request.body?.password);
     await withTransaction(pool, async connection => {
-      const [accounts] = await connection.execute(
+      const [accounts] = await connection.query(
         'SELECT id, email, role FROM users WHERE LOWER(username) = LOWER(?) AND is_active = 1 FOR UPDATE',
         [username]
       );
@@ -2174,14 +2174,14 @@ function registerDatabaseApi(app, pool) {
       if (!account || !['staff', 'end-user'].includes(account.role)) {
         throw new ApiError(404, 'No eligible account was found for this reset request.');
       }
-      const [requests] = await connection.execute(
+      const [requests] = await connection.query(
         `SELECT id FROM password_reset_requests WHERE user_id = ? AND status = 'Approved'
           ORDER BY requested_at DESC LIMIT 1 FOR UPDATE`,
         [account.id]
       );
       if (!requests[0]) throw new ApiError(409, 'This password reset request has not been approved.');
       const email = registeredInstitutionalEmail(account.email);
-      const [verifications] = await connection.execute(
+      const [verifications] = await connection.query(
         `SELECT email FROM email_verifications
           WHERE email = ? AND verified_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
           FOR UPDATE`,
@@ -2191,16 +2191,16 @@ function registerDatabaseApi(app, pool) {
         throw new ApiError(403, 'Verify the registered institutional email before completing this password reset.');
       }
       const passwordHash = await bcrypt.hash(password, 12);
-      await connection.execute(
+      await connection.query(
         'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?',
         [passwordHash, account.id]
       );
-      await connection.execute(
+      await connection.query(
         "UPDATE password_reset_requests SET status = 'Completed', completed_at = NOW() WHERE id = ?",
         [requests[0].id]
       );
-      await connection.execute('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
-      await connection.execute(
+      await connection.query('DELETE FROM user_sessions WHERE user_id = ?', [account.id]);
+      await connection.query(
         'UPDATE email_verifications SET verified_at = NULL WHERE email = ?',
         [email]
       );
