@@ -257,6 +257,19 @@ async function nextCodeNumber(connection, key, table, column, prefix) {
   return nextSequence(connection, key, Number(rows[0].maximum));
 }
 
+async function generatePropertyNumber(connection, requestDate) {
+  const year = requestDate.slice(0, 4);
+  const month = requestDate.slice(5, 7);
+  const number = await nextCodeNumber(
+    connection,
+    `PAR-${year}-${month}`,
+    'stock_requests',
+    'property_number',
+    `PAR-${year}-${month}-`
+  );
+  return makeReference('PAR', year, month, number);
+}
+
 async function insertCategory(connection, name) {
   const normalizedName = String(name || '').trim();
   if (normalizedName.length < 2 || normalizedName.length > 50) {
@@ -598,11 +611,9 @@ async function saveRequest(connection, record, user) {
   const iarNumber = enteredIarNumber || makeReference('IAR', year, month, await nextCodeNumber(
     connection, `IAR-${year}`, 'stock_requests', 'iar_number', `IAR-${year}-`
   ));
-  const enteredPropertyNumber = String(classificationDetails.propertyNumber || '').trim();
-  if (enteredPropertyNumber.length > 80) {
-    throw new ApiError(400, 'Property numbers must be 80 characters or fewer.');
-  }
-  const propertyNumber = documentType === 'PAR' ? enteredPropertyNumber || null : null;
+  const propertyNumber = documentType === 'PAR'
+    ? await generatePropertyNumber(connection, requestDate)
+    : null;
   const [result] = await connection.execute(
     `INSERT INTO stock_requests
       (request_code, request_date, office_id, requester_id, recipient_name, recipient_employee_id,
@@ -639,7 +650,8 @@ async function updatePendingRequest(connection, requestCode, record, user) {
   }
   const [requestRows] = await connection.execute(
     `SELECT id, request_date, office_id, requester_id, status,
-            YEAR(created_at) AS allocation_year, QUARTER(created_at) AS allocation_quarter
+            YEAR(created_at) AS allocation_year, QUARTER(created_at) AS allocation_quarter,
+            property_number
        FROM stock_requests WHERE request_code = ? FOR UPDATE`,
     [String(requestCode || '')]
   );
@@ -696,7 +708,7 @@ async function updatePendingRequest(connection, requestCode, record, user) {
   const purchaseOrderNumber = String(details.purchaseOrderNumber || '').trim();
   const iarNumber = String(details.iarNumber || '').trim();
   const propertyNumber = documentType === 'PAR'
-    ? String(details.propertyNumber || '').trim()
+    ? String(request.property_number || '').trim() || await generatePropertyNumber(connection, requestDate)
     : '';
   const remarks = String(record.remarks || '').trim();
   if (supplier.length > 150 || purchaseOrderNumber.length > 80 || iarNumber.length > 80
