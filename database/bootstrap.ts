@@ -1,5 +1,5 @@
 const path = require('node:path');
-require('dotenv').config({ path: path.join(process.cwd(), '.env') });
+require('dotenv').config({ path: path.join(process.cwd(), '.env'), quiet: true });
 
 const { initializeDatabase } = require('../database');
 

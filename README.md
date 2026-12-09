@@ -2,22 +2,22 @@
 
 ## Run locally (Windows)
 
-Install Node.js 20.19+ (or 22.12+) and start the MySQL/MariaDB service on `127.0.0.1:3306`. Then open PowerShell in the repository root and run:
+Install Node.js 20.19+ (or 22.12+). For a local database, start MySQL/MariaDB on `127.0.0.1:3306`. Then open PowerShell in the repository root and run:
 
 ```powershell
 npm install
 npm start
 ```
 
-The launcher builds the app, prompts for the database username and password, checks the connection, starts the API, and opens the website at `http://127.0.0.1:3001/`. Press Enter at the password prompt only if the database account has no password. On a first setup, it also prompts you to set the initial admin and staff login passwords. Keep the launcher/API console open while using the app; closing it stops the API.
+The launcher builds the app, checks the connection, starts the API, and opens the website at `http://127.0.0.1:3001/`. If `DATABASE_URL` is configured in `.env` or the environment, it connects to that hosted database; otherwise it prompts for local database credentials. On a first setup, it also prompts you to set the initial admin and staff login passwords. Keep the launcher/API console open while using the app; closing it stops the API.
 
 ## Database setup
 
-MariaDB Server is the database server; MySQL Workbench is only a client for managing and connecting to it. Start MariaDB Server and confirm that Workbench can connect. The app connects directly to MariaDB over IPv4 loopback at `127.0.0.1:3306` and uses the existing `cbsua_supply_office` database. The API creates missing tables and preserves existing tables and rows; it does not import browser-local records or accounts.
+MySQL Workbench is a client for managing a MySQL-compatible database; it is not the database server. For local use, the app connects to `127.0.0.1:3306` and uses `cbsua_supply_office`. For a hosted database, set `DATABASE_URL` in `.env` to its MySQL connection URL, including its database name and credentials. Use `?ssl-mode=REQUIRED` when the provider requires TLS. The named database must already exist and its user needs permission to create and update tables. The API initializes missing tables and preserves existing rows; it does not import browser-local records or accounts.
 
 New account registration and password changes verify ownership of an `@cbsua.edu.ph` email address with a six-digit, expiring code. To enable email verification, copy `.env.example` to `.env` and set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`. Set `EMAIL_OTP_SECRET` to a random secret of at least 32 characters (for example, generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`). Do not commit `.env` or share its secrets. The verification table is created automatically when the API starts.
 
-The API also supports manual MariaDB configuration with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. For an intentionally blank database password, set `DB_PASSWORD_CONFIGURED=1` as well. When setting up a new database without existing admin or staff accounts, configure `ADMIN_PASSWORD` and `STAFF_PASSWORD` as strong, unique 12-64 character passwords containing at least one letter and number. Existing hashed account passwords are left unchanged. The API hashes passwords and stores only hashed, expiring session tokens. The browser does not keep business records, account credentials, or sessions in local storage.
+Without `DATABASE_URL`, the API supports manual configuration with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. For an intentionally blank database password, set `DB_PASSWORD_CONFIGURED=1` as well. When setting up a new database without existing admin or staff accounts, configure `ADMIN_PASSWORD` and `STAFF_PASSWORD` as strong, unique 12-64 character passwords containing at least one letter and number. Existing hashed account passwords are left unchanged. The API hashes passwords and stores only hashed, expiring session tokens. The browser does not keep business records, account credentials, or sessions in local storage.
 
 ## Run the application
 

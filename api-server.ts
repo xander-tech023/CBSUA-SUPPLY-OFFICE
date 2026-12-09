@@ -4,7 +4,7 @@ const path = require('node:path');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const repositoryRoot = process.cwd();
-require('dotenv').config({ path: path.join(repositoryRoot, '.env') });
+require('dotenv').config({ path: path.join(repositoryRoot, '.env'), quiet: true });
 const { initializeDatabase } = require('./database');
 const { registerDatabaseApi, createErrorHandler } = require('./database-api');
 

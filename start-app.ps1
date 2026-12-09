@@ -75,33 +75,46 @@ if ($LASTEXITCODE -ne 0) {
   throw 'The frontend build failed. Fix the build errors before starting the API.'
 }
 
-$mysqlUser = Read-Host 'MariaDB username [root]'
-if ([string]::IsNullOrWhiteSpace($mysqlUser)) {
-  $mysqlUser = 'root'
-}
-$mysqlPassword = Read-Host 'MySQL password (leave blank only if the account has no password)' -AsSecureString
-$passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($mysqlPassword)
-try {
-  $env:DB_HOST = '127.0.0.1'
-  $env:DB_PORT = '3306'
-  $env:DB_NAME = 'cbsua_supply_office'
-  $env:DB_USER = $mysqlUser
-  $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
-  $env:DB_PASSWORD_CONFIGURED = '1'
-  $env:PORT = '3001'
-} finally {
-  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+$databaseUrlConfigured = ![string]::IsNullOrWhiteSpace($env:DATABASE_URL)
+if (-not $databaseUrlConfigured) {
+  $environmentFile = Join-Path $repositoryRoot '.env'
+  if (Test-Path $environmentFile) {
+    $databaseUrlConfigured = Select-String -Path $environmentFile `
+      -Pattern '^\s*DATABASE_URL\s*=\s*\S{3,}' -Quiet
+  }
 }
 
-Write-Host 'Checking the MariaDB Server connection at 127.0.0.1:3306...'
+if (-not $databaseUrlConfigured) {
+  $mysqlUser = Read-Host 'MariaDB username [root]'
+  if ([string]::IsNullOrWhiteSpace($mysqlUser)) {
+    $mysqlUser = 'root'
+  }
+  $mysqlPassword = Read-Host 'MySQL password (leave blank only if the account has no password)' -AsSecureString
+  $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($mysqlPassword)
+  try {
+    $env:DB_HOST = '127.0.0.1'
+    $env:DB_PORT = '3306'
+    $env:DB_NAME = 'cbsua_supply_office'
+    $env:DB_USER = $mysqlUser
+    $env:DB_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
+    $env:DB_PASSWORD_CONFIGURED = '1'
+  } finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+  }
+} else {
+  Write-Host 'Using the configured DATABASE_URL for the database connection.'
+}
+$env:PORT = '3001'
+
+Write-Host 'Checking the configured MySQL database connection...'
 $connectionCheckOutput = & node (Join-Path $repositoryRoot 'server-dist\database\check-connection.js') 2>&1
 $connectionCheckExitCode = $LASTEXITCODE
 if ($connectionCheckExitCode -ne 0) {
   $connectionCheckOutput | ForEach-Object { Write-Host $_ }
-  throw 'MariaDB connection check failed. Verify the server is running at 127.0.0.1:3306 and check the username, password, and database access.'
+  throw 'MySQL connection check failed. Verify the database URL or DB_* settings and confirm the database is reachable.'
 }
 $connectionInfo = ($connectionCheckOutput | Out-String) | ConvertFrom-Json
-Write-Host "Connected to MariaDB at $($connectionInfo.host):$($connectionInfo.port)/$($connectionInfo.database)."
+Write-Host "Connected to MySQL at $($connectionInfo.host):$($connectionInfo.port)/$($connectionInfo.database)."
 if ($connectionInfo.adminPasswordRequired) {
   Set-InitialAccountPassword -EnvironmentVariable 'ADMIN_PASSWORD' -AccountRole 'admin'
 }
@@ -148,7 +161,7 @@ $env:DB_PASSWORD_CONFIGURED = $null
 $env:ADMIN_PASSWORD = $null
 $env:STAFF_PASSWORD = $null
 
-Write-Host 'MariaDB connected and the application API is running.'
+Write-Host 'MySQL connected and the application API is running.'
 Write-Host 'Open locally: http://127.0.0.1:3001/'
 $networkInterfaces = [System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
   Where-Object {

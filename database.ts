@@ -3,7 +3,6 @@ const bcrypt = require('bcryptjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const databaseName = process.env.DB_NAME || 'cbsua_supply_office';
 const officeNames = [
   'Accounting Office',
   'Admission Office',
@@ -52,10 +51,83 @@ const officeNames = [
 async function initializeSchema(pool) {
   const schema = fs.readFileSync(path.join(process.cwd(), 'database', 'schema.sql'), 'utf8');
   for (const statement of schema.split(/;\s*(?:\r?\n|$)/).map(value => value.trim()).filter(Boolean)) {
+    if (/^(CREATE DATABASE|USE)\b/i.test(statement)) continue;
     await pool.query(statement);
   }
   await ensureOfficeQuotaQuarterLimits(pool);
   await synchronizeOfficeDirectory(pool);
+}
+
+function getDatabaseConnectionConfig() {
+  if (process.env.DB_SSL && !['0', '1'].includes(process.env.DB_SSL)) {
+    throw new Error('DB_SSL must be set to 1 to enable TLS or 0 to disable it.');
+  }
+
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  if (databaseUrl) {
+    let url;
+    try {
+      url = new URL(databaseUrl);
+    } catch {
+      throw new Error('DATABASE_URL must be a valid MySQL connection URL.');
+    }
+    if (!['mysql:', 'mariadb:'].includes(url.protocol)) {
+      throw new Error('DATABASE_URL must use the mysql:// or mariadb:// scheme.');
+    }
+
+    const databaseName = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    const user = decodeURIComponent(url.username);
+    if (!databaseName || !user) {
+      throw new Error('DATABASE_URL must include a database name and username.');
+    }
+    const sslMode = url.searchParams.get('ssl-mode')?.toUpperCase();
+    const supportedSslModes = ['DISABLED', 'PREFERRED', 'REQUIRED', 'VERIFY_CA', 'VERIFY_IDENTITY'];
+    if (sslMode && !supportedSslModes.includes(sslMode)) {
+      throw new Error('DATABASE_URL contains an unsupported ssl-mode.');
+    }
+    const sslEnabled = sslMode ? sslMode !== 'DISABLED' : process.env.DB_SSL === '1';
+
+    return {
+      databaseName,
+      host: url.hostname,
+      port: Number(url.port) || 3306,
+      connectionOptions: {
+        host: url.hostname,
+        port: Number(url.port) || 3306,
+        user,
+        password: decodeURIComponent(url.password),
+        connectTimeout: 10000,
+        ssl: sslEnabled
+          ? {
+            rejectUnauthorized: true,
+            ca: process.env.DB_SSL_CA || undefined,
+            servername: url.hostname
+          }
+          : undefined
+      }
+    };
+  }
+
+  const sslEnabled = process.env.DB_SSL === '1';
+  return {
+    databaseName: process.env.DB_NAME || 'cbsua_supply_office',
+    host: process.env.DB_HOST || '127.0.0.1',
+    port: Number(process.env.DB_PORT) || 3306,
+    connectionOptions: {
+      host: process.env.DB_HOST || '127.0.0.1',
+      port: Number(process.env.DB_PORT) || 3306,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD || '',
+      connectTimeout: 5000,
+      ssl: sslEnabled
+        ? {
+          rejectUnauthorized: true,
+          ca: process.env.DB_SSL_CA || undefined,
+          servername: process.env.DB_HOST || '127.0.0.1'
+        }
+        : undefined
+    }
+  };
 }
 
 async function ensureOfficeQuotaQuarterLimits(pool) {
@@ -287,35 +359,21 @@ async function configureAccount(pool, role, envName, username, firstName, surnam
 
 async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
   const bootstrap = options.bootstrap !== false;
+  const databaseUrlConfigured = Boolean(process.env.DATABASE_URL?.trim());
+  const { databaseName, host, port, connectionOptions } = getDatabaseConnectionConfig();
   if (!/^[A-Za-z0-9_]+$/.test(databaseName)) {
-    throw new Error('DB_NAME may contain only letters, numbers, and underscores.');
+    throw new Error('The database name may contain only letters, numbers, and underscores.');
   }
 
-  if (process.env.DB_SSL && !['0', '1'].includes(process.env.DB_SSL)) {
-    throw new Error('DB_SSL must be set to 1 to enable TLS or 0 to disable it.');
-  }
-  const sslEnabled = process.env.DB_SSL === '1';
-  const ssl = sslEnabled
-    ? {
-      rejectUnauthorized: true,
-      ca: process.env.DB_SSL_CA || undefined
-    }
-    : undefined;
-  const connectionOptions = {
-    host: process.env.DB_HOST || '127.0.0.1',
-    port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD || '',
-    connectTimeout: 5000,
-    ssl
-  };
   if (!connectionOptions.user) {
-    throw new Error('Set DB_USER to the configured MariaDB account.');
+    throw new Error('Set DB_USER or DATABASE_URL to the configured MySQL account.');
   }
-  if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
+  if (!databaseUrlConfigured
+    && process.env.DB_PASSWORD === undefined
+    && process.env.DB_PASSWORD_CONFIGURED !== '1') {
     throw new Error('Set DB_PASSWORD to the MariaDB account password; use an empty value only if that account has no password.');
   }
-  if (bootstrap) {
+  if (bootstrap && !databaseUrlConfigured) {
     const connection = await mysql.createConnection(connectionOptions);
     try {
       await connection.query(
@@ -349,6 +407,7 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
       await pool.query('SELECT 1');
       return pool;
     }
+    console.log(`Connecting to MySQL at ${host}:${port}/${databaseName}.`);
     await initializeSchema(pool);
     await pool.query(`CREATE TABLE IF NOT EXISTS record_sequences (
       sequence_key VARCHAR(80) NOT NULL,
@@ -410,4 +469,8 @@ async function initializeDatabase(options: { bootstrap?: boolean } = {}) {
   }
 }
 
-module.exports = { initializeDatabase, seedSampleOfficeAllocations };
+module.exports = {
+  getDatabaseConnectionConfig,
+  initializeDatabase,
+  seedSampleOfficeAllocations
+};

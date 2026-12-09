@@ -1,23 +1,23 @@
 const mysql = require('mysql2/promise');
+const path = require('node:path');
+require('dotenv').config({ path: path.join(process.cwd(), '.env'), quiet: true });
+const { getDatabaseConnectionConfig } = require('../database');
 
 async function checkConnection() {
-  const host = process.env.DB_HOST || '127.0.0.1';
-  const port = Number(process.env.DB_PORT) || 3306;
-  const database = process.env.DB_NAME || 'cbsua_supply_office';
-  const user = process.env.DB_USER;
-  if (!user) {
-    throw new Error('DB_USER is missing. Enter the MariaDB username used by your Workbench connection.');
+  const databaseUrlConfigured = Boolean(process.env.DATABASE_URL?.trim());
+  const { host, port, databaseName, connectionOptions } = getDatabaseConnectionConfig();
+  if (!connectionOptions.user) {
+    throw new Error('DB_USER or DATABASE_URL is missing. Configure the MySQL account used by this application.');
   }
-  if (process.env.DB_PASSWORD === undefined && process.env.DB_PASSWORD_CONFIGURED !== '1') {
+  if (!databaseUrlConfigured
+    && process.env.DB_PASSWORD === undefined
+    && process.env.DB_PASSWORD_CONFIGURED !== '1') {
     throw new Error('DB_PASSWORD is missing. Enter the MySQL password, or leave it blank only if the account has no password.');
   }
 
   const connection = await mysql.createConnection({
-    host,
-    port,
-    database,
-    user,
-    password: process.env.DB_PASSWORD || ''
+    ...connectionOptions,
+    database: databaseName
   });
   try {
     await connection.query('SELECT 1');
@@ -35,7 +35,7 @@ async function checkConnection() {
     return {
       host,
       port,
-      database,
+      database: databaseName,
       adminPasswordRequired: !admin || !admin.password_hash,
       staffPasswordRequired: !staff || !staff.password_hash
     };
