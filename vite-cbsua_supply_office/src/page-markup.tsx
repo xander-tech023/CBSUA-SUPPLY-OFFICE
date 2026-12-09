@@ -675,7 +675,7 @@ export const pageDocuments: Record<string, string> = {
       <div class="login-card">
         <div id="loginHeading">
           <p class="login-card-kicker">Secure workspace</p>
-          <h2 id="loginTitle" class="login-card-title">Welcome back</h2>
+          <h2 id="loginTitle" class="login-card-title">Log in</h2>
           <p class="login-card-description">Sign in to your Supply Office account.</p>
         </div>
 
